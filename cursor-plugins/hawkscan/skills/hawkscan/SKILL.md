@@ -61,7 +61,7 @@ The `api` skill wraps read-only StackHawk platform lookups via the `hawk` CLI (`
 | Check if Env exists           | `hawk op env list --app <NAME\|UUID> --format json`                               |
 | Get findings with triage      | `hawk op scan get --app <NAME\|UUID> --detail full --format json`                 |
 | List ASM repos                | `hawk op repo list --format json`                                                 |
-| Link app to ASM repo          | `hawk op repo link --repo-id <ID> --app-id <ID>`                                  |
+| Link app to ASM repo          | `hawk op repo link --repo <BARE_NAME> --app-id <ID>` (6.7.4+)                     |
 | Get tech flags                | `hawk op app tech-flags get --app <NAME\|UUID> --format json`                     |
 | Disable all tech flags        | `hawk op app tech-flags disable-all --app <NAME\|UUID> --yes`                     |
 | Set specific tech flags       | `hawk op app tech-flags set --app <NAME\|UUID> Key=true`                          |
@@ -118,11 +118,12 @@ Run Phase 0 whenever a `stackhawk.yml` is being **created** — a new applicatio
 app with a fresh config. Do NOT run on every scan (0a/0b are idempotent; 0c is non-destructive).
 
 **Phase 0a — Repo Linking:** Associate the app with its source repo in Attack Surface
-Management. Get the git remote URL, normalize it (lowercase, strip `.git`, strip host prefix
-to `owner/repo`), match against `hawk op repo list --format json` output, and run
-`hawk op repo link --repo-id <UUID> --app-id <UUID>`. If no match, inject a `git_origin` tag
-into `stackhawk.yml`.
-→ Full normalization rules and SSH/HTTPS edge cases: [`references/repo-linking.md`](references/repo-linking.md)
+Management. Reduce the git remote to `owner/repo`, take the last segment as the bare repo
+name, and run `hawk op repo link --repo <BARE_NAME> --app-id <UUID>` (exit 0 means linked).
+On "Ambiguous", link the `hawk op repo list --format json` row whose `git_org/name` equals
+`owner/repo` with `--repo-id <row.id>`. On "No repository found", or hawk older than 6.7.4
+(print a one-line upgrade note), inject a `git_origin` tag into `stackhawk.yml`.
+→ Version guard, full normalization rules and SSH/HTTPS edge cases: [`references/repo-linking.md`](references/repo-linking.md)
 
 **Phase 0b — Agent Tagging:** Add the `_STACKHAWK_AGENT` tag to `stackhawk.yml` once if missing:
 ```yaml
@@ -188,18 +189,16 @@ strategy, frontend-vs-backend scenarios, and config templates:
    Any **non-interactive session** (CI, container, headless agent): set `HAWK_API_KEY` and prefix every invocation
    with `API_KEY=$HAWK_API_KEY hawk <cmd>` — no `hawk init`, no browser; 401/403 = key wrong or missing. Interactive only: `hawk init --browser`.
 4. **Runtime?** Check `which hawk`. If found: use CLI. If not: check `docker --version`. If both absent: see `references/installation.md`.
-5. **App exists?** Run `hawk op app list --format json`. Match by name (normalized: lowercased,
-   `_` and `-` equivalent). Exactly one match → use its `applicationId`. Multiple matches →
-   pick by host if established, else surface to user. No match → check teams, then create.
-   **Team:** `hawk op team list --format json` (`.data[]`: `id`, `name`; the teams you can put the app on). 0 or 1 team, or 2+ headless (no one can answer) → omit
-   `--team-id`. 2+ and someone can answer → ask which, listing the names plus a "Don't pick a team" option (full label in the Detail link below).
+5. **App exists?** Run `hawk op app list --format json`. Match by name (normalized: lowercased, `_` and `-` equivalent). Exactly one match → use its `applicationId`. Multiple matches → pick by host if established, else surface to user. No match → check teams, then create.
+   **Team:** `hawk op team list --format json` (`.data[]`: `id`, `name`; the teams you can put the app on). 0 or 1 team, or 2+ headless (no one can answer) → omit `--team-id`. 2+ and someone can answer → ask which, listing the names plus a "Don't pick a team" option (full label in the Detail link below).
    ```bash
    hawk create app --name "<repo-name>" --env <env-name> [--team-id <team-id>]
    ```
-   HTTP 400 naming `teamId` (the caller is on several teams and must pick one) → explain and ask again without "Don't pick a team"; headless →
-   stop and report the choices, never guess. "Invalid team ID provided" → explain and ask; never retry blindly. Team list
-   failed → create without one; on the `teamId` 400, tell the user to pass a team ID. Detail: [`references/platform-model.md`](references/platform-model.md#choosing-a-team-for-a-new-app)
-   Resolve `<env-name>` with the Env Name Algorithm above. Read the new app's team back (same section), then announce `StackHawk | Created app <name> (<appId>) on team <team|none> - <url>`; team unknown → drop "on team", never claim the whole org can see it.
+   HTTP 400 naming `teamId` (the caller is on several teams and must pick one) → explain and ask again without "Don't pick a team"; headless → stop and report the choices, never guess. "Invalid team ID provided" → explain and ask; never retry blindly. Team list failed → create without one; on the `teamId` 400, tell the user to pass a team ID. Detail: [`references/platform-model.md`](references/platform-model.md#choosing-a-team-for-a-new-app)
+   Resolve `<env-name>` with the Env Name Algorithm above. Then read the new app's team back (`app list`/`app get` have no team field):
+   `--team-id` passed → that team. No `--team-id` and exactly 1 team listed → you MUST run `hawk op team get <that-team-id> --format json`;
+   new appId in `.data.applications[].applicationId` → that team, else none. 0 teams listed → none. Anything else → unknown.
+   Announce `StackHawk | Created app <name> (<appId>) on team <team|none> - <url>`; team unknown → drop "on team", never claim the whole org can see it.
 6. **Env exists?** Determine env name via Env Name Algorithm. Run
    `hawk op env list --app <APP_ID> --format json`. Reuse if exists; otherwise run
    `hawk op env create --app <APP_ID> --env <name> --host <url>`.
