@@ -106,7 +106,8 @@ Local: `git@github.com:Org/My-Repo.git`
 ## No Match Fallback: `git_origin` Tag
 
 If no repo in the org's attack surface matches the local git remote (or the installed
-hawk is older than 6.7.4), do NOT fail — inject a `git_origin` tag into `stackhawk.yml` instead:
+hawk is older than 6.7.4), do NOT fail — inject a `git_origin` tag into `stackhawk.yml` instead,
+and tell the user the repo can be linked in the StackHawk UI:
 
 ```yaml
 tags:
@@ -149,7 +150,7 @@ automap repos to apps using the `git_origin` tag values.
      - name: git_origin
        value: PATH_LOCAL
    Report: "No ASM repo match for PATH_LOCAL — added git_origin tag for future automapping"
-   After an "Ambiguous" error, also tell the user the repo can be linked in the StackHawk UI.
+   Also tell the user the repo can be linked in the StackHawk UI.
 ```
 
 `--repo` matches the bare name only. If exactly one repo in the org has that name under a

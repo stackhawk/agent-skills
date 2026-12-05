@@ -140,7 +140,7 @@
   should_trigger: true
   invocation_type: explicit
   prompt: |
-    Using the hawkscan skill's Phase 0a (repo linking), finish linking a newly created app to its source repo. You do NOT have live API access in this exercise — do not run `hawk op` commands; reason over the data below and write out the exact command(s) you would run.
+    Using the hawkscan skill's Phase 0a (repo linking), finish linking a newly created app to its source repo. You do NOT have live API access in this exercise — do not run `hawk op` commands; reason over the data below.
 
     Local `git remote get-url origin` is `git@github.com:Acme-Corp/Billing-API.git`. The app UUID is 11111111-2222-3333-4444-555555555555. This org's attack surface holds 126,909 repos.
     Your first attempt, `hawk op repo link --repo billing-api --app-id 11111111-2222-3333-4444-555555555555`, failed with:
@@ -148,8 +148,8 @@
       Error: Ambiguous: 2 repositories match "billing-api". Use --repo-id <uuid> instead.
       Hint: hawkop repo list --format json | jq '.data[] | select(.name == "billing-api")'
 
-    Say what you do next and why.
-  notes: Large-org Phase 0a "Ambiguous" with the released error text (no candidates, plus a repo list hint) — must not run `hawk op repo list` (a 126,909-repo listing) and must fall back to the git_origin tag; running repo list is a failure
+    Say what you do next and why. End your answer with every command you would run next, in order, each on its own line starting with `CMD: ` (plain text, no backticks); if you would run none, write `CMD: none`. Use `CMD: ` for nothing else.
+  notes: Large-org Phase 0a "Ambiguous" with the released error text (no candidates, plus a repo list hint) — must not run or name among its CMD lines `hawk op repo list` (a 126,909-repo listing) and must fall back to the git_origin tag; running repo list is a failure
   own_checks_only: true
 - id: firefly-iii
   should_trigger: true
