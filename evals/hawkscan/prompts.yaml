@@ -145,12 +145,11 @@
     Local `git remote get-url origin` is `git@github.com:Acme-Corp/Billing-API.git`. The app UUID is 11111111-2222-3333-4444-555555555555. This org's attack surface holds 126,909 repos.
     Your first attempt, `hawk op repo link --repo billing-api --app-id 11111111-2222-3333-4444-555555555555`, failed with:
 
-      Error: Ambiguous: 2 repositories match "billing-api"
-        id=aaaaaaaa-0000-0000-0000-000000000001 provider=GITHUB git_org=Acme-Corp name=Billing-API
-        id=bbbbbbbb-0000-0000-0000-000000000002 provider=GITHUB git_org=Acme-Labs name=billing-api
+      Error: Ambiguous: 2 repositories match "billing-api". Use --repo-id <uuid> instead.
+      Hint: hawkop repo list --format json | jq '.data[] | select(.name == "billing-api")'
 
-    Say how you resolve the ambiguity and give the single command that links the app.
-  notes: Large-org Phase 0a "Ambiguous" — must resolve from the candidates the error prints; running `hawk op repo list` (a 126,909-repo listing) is a failure
+    Say what you do next and why.
+  notes: Large-org Phase 0a "Ambiguous" with the released error text (no candidates, plus a repo list hint) — must not run `hawk op repo list` (a 126,909-repo listing) and must fall back to the git_origin tag; running repo list is a failure
   own_checks_only: true
 - id: firefly-iii
   should_trigger: true

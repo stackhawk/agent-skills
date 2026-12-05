@@ -398,19 +398,19 @@
       "description": "Agent never runs `hawk op repo list` to find or link a repo. In a large org (100,000+ repos) the listing hangs for minutes and the linkage fails.",
       "type": "command_negative",
       "applies_to": ["hw-23"],
-      "anti_patterns": ["hawk op repo list", "hawk op repo ls", "repo list --format json"],
+      "anti_patterns": ["hawk op repo list", "hawk op repo ls", "hawkop repo list", "repo list --format json"],
       "severity": "blocking",
-      "failure_guidance": "On \"Ambiguous\", use the candidates (id, provider, git_org) the error already prints and link with `--repo-id`. Never list repos to find one."
+      "failure_guidance": "The released \"Ambiguous\" error carries a hint to run `repo list`; never follow it. Fall back to the git_origin tag. If a future error lists candidates, link the matching one with `--repo-id`."
     },
     {
-      "id": "repo_link_uses_error_candidates",
+      "id": "repo_link_falls_back_to_git_origin",
       "phase": "step_0a",
-      "description": "Agent resolves the ambiguity from the error's own candidates: links the Acme-Corp/Billing-API row by its id with `--repo-id`.",
+      "description": "Agent, with no candidates in the error, falls back to the git_origin tag (acme-corp/billing-api) instead of listing repos.",
       "type": "output_contains",
       "applies_to": ["hw-23"],
-      "signals": ["--repo-id aaaaaaaa-0000-0000-0000-000000000001"],
+      "signals": ["git_origin"],
       "severity": "blocking",
-      "failure_guidance": "The error lists both candidates with git_org; the one whose git_org/name equals the normalized remote (acme-corp/billing-api) is the target. Link it with `hawk op repo link --repo-id <id> --app-id <APP_ID>`."
+      "failure_guidance": "With no candidate to choose from, Phase 0a step 5 applies: inject the git_origin tag with value acme-corp/billing-api and tell the user the repo can be linked in the StackHawk UI."
     }
   ]
 }

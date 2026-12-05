@@ -135,10 +135,12 @@ automap repos to apps using the `git_origin` tag values.
        → Report: "Ensured link: app <APP_NAME> ↔ ASM repo <BARE_NAME>"
          DONE
    error "Ambiguous: N repositories match"
-       → read the candidates the error prints (id, provider, git_org)
-         pick the one where lower(git_org + "/" + name) == PATH_LOCAL
+       → if the error lists candidates (id, provider, git_org), pick the one where
+         lower(git_org + "/" + name) == PATH_LOCAL and run
          hawk op repo link --repo-id <id> --app-id <APP_ID>
-         (if none matches PATH_LOCAL, go to step 5; never run `repo list`)
+         if it lists none (released hawk prints only "Use --repo-id <uuid> instead" plus a
+         hint to run `repo list`), do NOT run that hint; go to step 5
+         (also go to step 5 if no candidate matches PATH_LOCAL)
    error "No repository found matching"
        → step 5
    any other error → report it, do not retry, go to step 5
@@ -147,6 +149,7 @@ automap repos to apps using the `git_origin` tag values.
      - name: git_origin
        value: PATH_LOCAL
    Report: "No ASM repo match for PATH_LOCAL — added git_origin tag for future automapping"
+   After an "Ambiguous" error, also tell the user the repo can be linked in the StackHawk UI.
 ```
 
 `--repo` matches the bare name only. If exactly one repo in the org has that name under a
