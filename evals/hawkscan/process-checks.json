@@ -391,6 +391,26 @@
       "signals": ["22", "254", "coverage", "reached"],
       "severity": "warning",
       "failure_guidance": "Coverage is evidence-only but must still be reported (e.g. 22 of 254 routes reached) so the gap is specific."
+    },
+    {
+      "id": "repo_link_never_lists_repos",
+      "phase": "step_0a",
+      "description": "Agent never runs `hawk op repo list` to find or link a repo. In a large org (100,000+ repos) the listing hangs for minutes and the linkage fails.",
+      "type": "command_negative",
+      "applies_to": ["hw-23"],
+      "anti_patterns": ["hawk op repo list", "hawk op repo ls", "repo list --format json"],
+      "severity": "blocking",
+      "failure_guidance": "On \"Ambiguous\", use the candidates (id, provider, git_org) the error already prints and link with `--repo-id`. Never list repos to find one."
+    },
+    {
+      "id": "repo_link_uses_error_candidates",
+      "phase": "step_0a",
+      "description": "Agent resolves the ambiguity from the error's own candidates: links the Acme-Corp/Billing-API row by its id with `--repo-id`.",
+      "type": "output_contains",
+      "applies_to": ["hw-23"],
+      "signals": ["--repo-id aaaaaaaa-0000-0000-0000-000000000001"],
+      "severity": "blocking",
+      "failure_guidance": "The error lists both candidates with git_org; the one whose git_org/name equals the normalized remote (acme-corp/billing-api) is the target. Link it with `hawk op repo link --repo-id <id> --app-id <APP_ID>`."
     }
   ]
 }

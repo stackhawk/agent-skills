@@ -60,7 +60,6 @@ The `api` skill wraps read-only StackHawk platform lookups via the `hawk` CLI (`
 | Check if App exists           | `hawk op app list --format json`                                                  |
 | Check if Env exists           | `hawk op env list --app <NAME\|UUID> --format json`                               |
 | Get findings with triage      | `hawk op scan get --app <NAME\|UUID> --detail full --format json`                 |
-| List ASM repos                | `hawk op repo list --format json`                                                 |
 | Link app to ASM repo          | `hawk op repo link --repo <BARE_NAME> --app-id <ID>` (6.7.4+)                     |
 | Get tech flags                | `hawk op app tech-flags get --app <NAME\|UUID> --format json`                     |
 | Disable all tech flags        | `hawk op app tech-flags disable-all --app <NAME\|UUID> --yes`                     |
@@ -120,9 +119,10 @@ app with a fresh config. Do NOT run on every scan (0a/0b are idempotent; 0c is n
 **Phase 0a — Repo Linking:** Associate the app with its source repo in Attack Surface
 Management. Reduce the git remote to `owner/repo`, take the last segment as the bare repo
 name, and run `hawk op repo link --repo <BARE_NAME> --app-id <UUID>` (exit 0 means linked).
-On "Ambiguous", link the `hawk op repo list --format json` row whose `git_org/name` equals
-`owner/repo` with `--repo-id <row.id>`. On "No repository found", or hawk older than 6.7.4
-(print a one-line upgrade note), inject a `git_origin` tag into `stackhawk.yml`.
+**Never list repos to find one** — large orgs hold 100,000+ and the listing hangs. On
+"Ambiguous", pick the candidate the error prints whose `git_org/name` equals `owner/repo`
+and link it with `--repo-id <id>`. If none matches, on "No repository found", or hawk older than
+6.7.4 (print a one-line upgrade note), inject a `git_origin` tag into `stackhawk.yml`.
 → Version guard, full normalization rules and SSH/HTTPS edge cases: [`references/repo-linking.md`](references/repo-linking.md)
 
 **Phase 0b — Agent Tagging:** Add the `_STACKHAWK_AGENT` tag to `stackhawk.yml` once if missing:
