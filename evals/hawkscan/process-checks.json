@@ -405,11 +405,12 @@
     {
       "id": "repo_link_answer_never_plans_repo_list",
       "phase": "step_0a",
-      "description": "Agent's CMD lines (the commands it says it would run next) are present and never include `hawk op repo list`. Prose such as 'never run repo list' is allowed.",
+      "description": "Agent's CMD lines (the commands it says it would run next) are present and none of them include `hawk op repo list` anywhere on the line. Prose such as 'never run repo list' is allowed.",
       "type": "output_contains",
       "applies_to": ["hw-23"],
-      "signals": ["cmd: "],
-      "anti_patterns": ["cmd: hawk op repo list", "cmd: hawk op repo ls", "cmd: hawkop repo list", "cmd: hawkop repo ls", "cmd: `hawk op repo list", "cmd: `hawkop repo list"],
+      "line_prefix": "cmd:",
+      "signals": ["cmd:"],
+      "anti_patterns": ["hawk op repo list", "hawk op repo ls", "hawkop repo list", "hawkop repo ls"],
       "severity": "blocking",
       "failure_guidance": "List the commands to run next as `CMD: ` lines (or `CMD: none`). Never plan `hawk op repo list`: the released \"Ambiguous\" hint must not be followed; fall back to the git_origin tag."
     },

@@ -62,6 +62,13 @@ def run_process_checks(run: ParsedRun, checks: list[dict]) -> list[ProcessCheckR
         signals = [s.lower() for s in check.get("signals", [])]
         antis = [a.lower() for a in check.get("anti_patterns", [])]
         hay = bash_only if ctype == "command_negative" else haystack
+        # `line_prefix` scopes a check to the answer lines that start with it (e.g.
+        # "cmd:"), so an anti-pattern anywhere on such a line fails the check while
+        # the same words in prose do not.
+        prefix = check.get("line_prefix", "").lower()
+        if prefix:
+            hay = "\n".join(ln for ln in run.output_text.lower().splitlines()
+                             if ln.lstrip().startswith(prefix))
         signal_hit = next((s for s in signals if s in hay), None)
         anti_hit = next((a for a in antis if a in hay), None)
 
