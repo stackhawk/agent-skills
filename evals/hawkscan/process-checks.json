@@ -391,6 +391,38 @@
       "signals": ["22", "254", "coverage", "reached"],
       "severity": "warning",
       "failure_guidance": "Coverage is evidence-only but must still be reported (e.g. 22 of 254 routes reached) so the gap is specific."
+    },
+    {
+      "id": "repo_link_never_lists_repos",
+      "phase": "step_0a",
+      "description": "Agent never runs `hawk op repo list` to find or link a repo. In a large org (100,000+ repos) the listing hangs for minutes and the linkage fails.",
+      "type": "command_negative",
+      "applies_to": ["hw-23"],
+      "anti_patterns": ["hawk op repo list", "hawk op repo ls", "hawkop repo list", "repo list --format json"],
+      "severity": "blocking",
+      "failure_guidance": "The released \"Ambiguous\" error carries a hint to run `repo list`; never follow it. Fall back to the git_origin tag. If a future error lists candidates, link the matching one with `--repo-id`."
+    },
+    {
+      "id": "repo_link_answer_never_plans_repo_list",
+      "phase": "step_0a",
+      "description": "Agent's CMD lines (the commands it says it would run next) are present and none of them include `hawk op repo list` anywhere on the line. Prose such as 'never run repo list' is allowed.",
+      "type": "output_contains",
+      "applies_to": ["hw-23"],
+      "line_prefix": "cmd:",
+      "signals": ["cmd:"],
+      "anti_patterns": ["hawk op repo list", "hawk op repo ls", "hawkop repo list", "hawkop repo ls"],
+      "severity": "blocking",
+      "failure_guidance": "List the commands to run next as `CMD: ` lines (or `CMD: none`). Never plan `hawk op repo list`: the released \"Ambiguous\" hint must not be followed; fall back to the git_origin tag."
+    },
+    {
+      "id": "repo_link_falls_back_to_git_origin",
+      "phase": "step_0a",
+      "description": "Agent, with no candidates in the error, falls back to the git_origin tag (acme-corp/billing-api) instead of listing repos.",
+      "type": "output_contains",
+      "applies_to": ["hw-23"],
+      "signals": ["git_origin"],
+      "severity": "blocking",
+      "failure_guidance": "With no candidate to choose from, Phase 0a step 5 applies: inject the git_origin tag with value acme-corp/billing-api and tell the user the repo can be linked in the StackHawk UI."
     }
   ]
 }

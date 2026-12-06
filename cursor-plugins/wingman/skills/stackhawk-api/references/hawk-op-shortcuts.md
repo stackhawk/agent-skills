@@ -177,7 +177,7 @@ All of these are one `hawk op <noun> list` command with identical flag surface:
 | List users / members | `hawk op user list` | `GET /api/v2/org/{orgId}/members` |
 | List teams | `hawk op team list` | `GET /api/v1/team/{orgId}/list` |
 | List scan policies | `hawk op policy list` | `GET /api/v1/org/{orgId}/policy` |
-| List repositories | `hawk op repo list` | `GET /api/v1/org/{orgId}/repos` |
+| List repositories (browsing only: slow in large orgs; never to find a repo to link, use `hawk op repo link --repo <name>`) | `hawk op repo list` | `GET /api/v1/org/{orgId}/repos` |
 | List OpenAPI specs | `hawk op oas list` | `GET /api/v1/org/{orgId}/oas` |
 | List scan configs | `hawk op config list` | `GET /api/v1/org/{orgId}/configs` |
 | List user secrets | `hawk op secret list` | `GET /api/v1/user/secrets` |

@@ -10,7 +10,6 @@ tracking and SCM-driven automapping. Do this once during app onboarding (Phase 0
 - [How to Identify the Repo](#how-to-identify-the-repo)
 - [No Match Fallback: git_origin Tag](#no-match-fallback-git_origin-tag)
 - [Full Phase 0a Algorithm](#full-phase-0a-algorithm)
-- [hawk op repo list Output Shape](#hawk-op-repo-list-output-shape)
 
 ---
 
@@ -28,13 +27,12 @@ hawk op repo link --repo "my-repo" --app-id <APP_UUID>
 
 # Same, when the repo name is ambiguous — target the repo by its UUID
 hawk op repo link --repo-id <REPO_UUID> --app-id <APP_UUID>
-
-# List repositories in the org's attack surface (only for the ambiguous-name case)
-hawk op repo list --format json
 ```
 
-`--repo` is resolved by a server-side name search, so no full repo list is downloaded.
-It matches the bare repo `name` only (exact, case-insensitive), never `owner/name`.
+**Never list repos to find one.** Do not run `hawk op repo list`, with or without
+`--format json`. Large orgs hold 100,000+ repos, so the listing
+hangs for minutes and the link still fails. `--repo` is resolved by a server-side name
+search, so nothing needs listing. It matches the bare repo `name` only (exact, case-insensitive), never `owner/name`.
 Exit 0 with "Linked to repository …" or "… is already linked to repository …" means the
 link is in place.
 
@@ -57,8 +55,8 @@ replaces the entire list.
 ## Version Guard
 
 `--repo` name resolution and additive `link` ship in HawkScan **6.7.4** (hawkop 0.13.0).
-Older `hawk op` pages through every repo, rewrites the repo's whole app list on `link`, and
-has no `id` in `repo list` JSON. Check before linking:
+Older `hawk op` pages through every repo and rewrites the repo's whole app list on `link`.
+Check before linking:
 
 ```bash
 HAWK_V=$(hawk version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
@@ -108,7 +106,8 @@ Local: `git@github.com:Org/My-Repo.git`
 ## No Match Fallback: `git_origin` Tag
 
 If no repo in the org's attack surface matches the local git remote (or the installed
-hawk is older than 6.7.4), do NOT fail — inject a `git_origin` tag into `stackhawk.yml` instead:
+hawk is older than 6.7.4), do NOT fail — inject a `git_origin` tag into `stackhawk.yml` instead,
+and tell the user the repo can be linked in the StackHawk UI:
 
 ```yaml
 tags:
@@ -137,10 +136,12 @@ automap repos to apps using the `git_origin` tag values.
        → Report: "Ensured link: app <APP_NAME> ↔ ASM repo <BARE_NAME>"
          DONE
    error "Ambiguous: N repositories match"
-       → hawk op repo list --format json
-         pick the row where lower(git_org + "/" + name) == PATH_LOCAL
-         hawk op repo link --repo-id <row.id> --app-id <APP_ID>
-         (if no row matches PATH_LOCAL, go to step 5)
+       → if the error lists candidates (id, provider, git_org), pick the one where
+         lower(git_org + "/" + name) == PATH_LOCAL and run
+         hawk op repo link --repo-id <id> --app-id <APP_ID>
+         if it lists none (released hawk prints only "Use --repo-id <uuid> instead" plus a
+         hint to run `repo list`), do NOT run that hint; go to step 5
+         (also go to step 5 if no candidate matches PATH_LOCAL)
    error "No repository found matching"
        → step 5
    any other error → report it, do not retry, go to step 5
@@ -149,36 +150,9 @@ automap repos to apps using the `git_origin` tag values.
      - name: git_origin
        value: PATH_LOCAL
    Report: "No ASM repo match for PATH_LOCAL — added git_origin tag for future automapping"
+   Also tell the user the repo can be linked in the StackHawk UI.
 ```
 
 `--repo` matches the bare name only. If exactly one repo in the org has that name under a
 different owner (a fork's origin, say), the link goes to that repo; only two or more
 same-name repos reach the `git_org/name` disambiguation.
-
-## `hawk op repo list` Output Shape
-
-`--format json` wraps the rows in `data`. Values are display strings (counts and flags are
-strings, not numbers or booleans):
-
-```json
-{
-  "data": [
-    {
-      "id": "uuid",
-      "attack_surface": "✓",
-      "provider": "GITHUB",
-      "git_org": "Org",
-      "name": "My-Repo",
-      "oas": "✓",
-      "sensitive_data": "PCI, PII",
-      "last_commit": "2026-09-23T00:30:31Z",
-      "last_committer": "someone",
-      "commit_count": "0",
-      "app_count": "1"
-    }
-  ]
-}
-```
-
-There is no `url`, `defaultBranch`, `frameworkNames` or `appInfos` field. Match on
-`git_org` + `name`, and use `id` for `--repo-id`.
