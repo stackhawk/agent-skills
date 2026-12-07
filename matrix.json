@@ -1,14 +1,14 @@
 {
   "schema": 2,
-  "tag": "v2.7.9",
-  "run_url": "https://github.com/stackhawk/agent-skills/actions/runs/46534049195",
+  "tag": "v2.7.10",
+  "run_url": "https://github.com/stackhawk/agent-skills/actions/runs/47878895580",
   "combos": [
     {
       "skill": "hawkscan",
       "tool": "claude-code",
       "model": "claude-haiku-4-5-20251001",
-      "passed": 22,
-      "total": 22,
+      "passed": 23,
+      "total": 23,
       "rate": 1.0,
       "status": "ok"
     },
@@ -34,18 +34,18 @@
       "skill": "hawkscan",
       "tool": "codex",
       "model": "gpt-5.5",
-      "passed": 20,
-      "total": 22,
-      "rate": 0.9090909090909091,
+      "passed": 23,
+      "total": 23,
+      "rate": 1.0,
       "status": "ok"
     },
     {
       "skill": "hawkscan",
       "tool": "codex",
       "model": "o3",
-      "passed": 19,
-      "total": 21,
-      "rate": 0.9047619047619048,
+      "passed": 21,
+      "total": 23,
+      "rate": 0.9130434782608695,
       "status": "ok"
     },
     {
@@ -62,8 +62,8 @@
       "tool": "cursor",
       "model": "default",
       "passed": 22,
-      "total": 22,
-      "rate": 1.0,
+      "total": 23,
+      "rate": 0.9565217391304348,
       "status": "ok"
     },
     {
@@ -106,9 +106,9 @@
       "skill": "api",
       "tool": "codex",
       "model": "o3",
-      "passed": 15,
+      "passed": 13,
       "total": 16,
-      "rate": 0.9375,
+      "rate": 0.8125,
       "status": "ok"
     },
     {
@@ -133,9 +133,9 @@
       "skill": "stackhawk-data-seed",
       "tool": "claude-code",
       "model": "claude-haiku-4-5-20251001",
-      "passed": 16,
+      "passed": 17,
       "total": 17,
-      "rate": 0.9411764705882353,
+      "rate": 1.0,
       "status": "ok"
     },
     {
@@ -169,9 +169,9 @@
       "skill": "stackhawk-data-seed",
       "tool": "codex",
       "model": "o3",
-      "passed": 16,
+      "passed": 15,
       "total": 17,
-      "rate": 0.9411764705882353,
+      "rate": 0.8823529411764706,
       "status": "ok"
     },
     {
@@ -196,9 +196,9 @@
       "skill": "hawkscan-ci",
       "tool": "claude-code",
       "model": "claude-haiku-4-5-20251001",
-      "passed": 17,
+      "passed": 18,
       "total": 22,
-      "rate": 0.7727272727272727,
+      "rate": 0.8181818181818182,
       "status": "ok"
     },
     {
@@ -206,8 +206,8 @@
       "tool": "claude-code",
       "model": "claude-opus-4-7",
       "passed": 8,
-      "total": 8,
-      "rate": 1.0,
+      "total": 9,
+      "rate": 0.8888888888888888,
       "status": "ok"
     },
     {
@@ -250,9 +250,9 @@
       "skill": "hawkscan-ci",
       "tool": "cursor",
       "model": "default",
-      "passed": 21,
+      "passed": 20,
       "total": 22,
-      "rate": 0.9545454545454546,
+      "rate": 0.9090909090909091,
       "status": "ok"
     },
     {
@@ -268,8 +268,8 @@
       "skill": "optimize",
       "tool": "claude-code",
       "model": "claude-opus-4-7",
-      "passed": 2,
-      "total": 2,
+      "passed": 3,
+      "total": 3,
       "rate": 1.0,
       "status": "ok"
     },
