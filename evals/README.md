@@ -7,7 +7,7 @@ Evaluation assets for the `hawkscan`, `api`, and `stackhawk-data-seed` skills. T
 ```
 evals/
   hawkscan/
-    prompts.yaml         # 20 trigger/no-trigger test cases for the hawkscan skill
+    prompts.yaml         # Trigger/no-trigger test cases for the hawkscan skill
     process-checks.json  # Deterministic checks: commands, files, and patterns that must (or must not) appear
     rubric-items.json    # Qualitative rubric check definitions for style and correctness grading
   api/
