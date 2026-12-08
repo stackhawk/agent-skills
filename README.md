@@ -72,7 +72,7 @@ export HAWK_API_KEY=hawk.xxxxxxxxxxxx.xxxxxxxxxxxx
 
 ### 2. Install for your platform
 
-Install released builds from [`stackhawk/agent-skills-marketplace`](https://github.com/stackhawk/agent-skills-marketplace). Every release of this repository syncs there with its version stamped in, and one marketplace commit pins one tested release for every agent. This repository (`stackhawk/agent-skills`) is the source: an install from it tracks unreleased `main` and shows the development version (`0.0.0-dev`, or no version at all). Use it only to try a change before it ships ([Development builds](#development-builds-from-this-repository)).
+Install released builds from [`stackhawk/agent-skills-marketplace`](https://github.com/stackhawk/agent-skills-marketplace). Every release of this repository syncs there with its version stamped in, and one marketplace commit pins one tested release for every agent. This repository (`stackhawk/agent-skills`) is the source: an install from it tracks unreleased `main` and shows the development version (`0.0.0-dev`, or no version at all). Use it only to try a change before it ships ([Development builds](#development-builds-from-this-repository)). Cursor is the exception: it installs from this repository with `scripts/install.sh`, as the [Cursor](#cursor) section shows.
 
 #### Claude Code
 
@@ -186,37 +186,9 @@ git clone https://github.com/stackhawk/agent-skills.git $env:TEMP\stackhawk-skil
 Remove-Item -Recurse -Force "$env:TEMP\stackhawk-skills"
 ```
 
-This installs the five StackHawk skills into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes the legacy StackHawk rules. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again. StackHawk does not recommend Cursor Rules as a way to use the skills.
+This installs the five StackHawk skills into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes the legacy StackHawk rules. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again: they replace the StackHawk skills and stop hook in `~/.cursor/` and remove the legacy StackHawk rules.
 
-**Upgrade.**
-
-- A project install or a user-level install: update the clone that you install from (`git pull`), then run its installer again with the same target. `git pull` updates only the clone; it does not clean the rules and hooks already copied into a project or home directory. The installer replaces the StackHawk skills, rules and stop hook. It also removes what older versions installed: the generated `stackhawk-*.mdc` rules listed in `cursor-legacy-rules.txt` (it prints how many) and the old `hooks/stop.sh` hook with its `hooks.json` entry. Your other rules, skills and hooks stay, and a second run changes nothing. To move from a development build to the released build, run `install/install.sh` (or `install.ps1`) of a marketplace clone with the same target: it replaces the same files.
-- An install from the earlier Windows instructions (`install.ps1 -Platform cursor`, before `-Target` existed) is a user-level install. Run `install.ps1 -Platform cursor` again to upgrade it, or remove it before you make project installs (see the table below).
-- A Claude Code install can stay: Cursor lists its skills next to those of the Cursor channel, and its hooks do nothing when Cursor runs them. Claude Code installs of earlier releases need an update first (next item).
-- A Claude Code install: Claude Code installs of releases before the Cursor-only folders have no Cursor guard in their hooks, so Cursor runs them, and their session-start hook adds the StackHawk scan context to Cursor sessions. Update the marketplace and `hawkscan` (a `wingman` install has it as a dependency), then restart Claude Code and Cursor:
-
-  ```bash
-  claude plugin marketplace update stackhawk
-  claude plugin update hawkscan@stackhawk
-  ```
-
-**Move to another channel.** Remove the old channel first, so that each project has one:
-
-| Channel | Remove |
-|---|---|
-| Project install | The skill folders `hawkscan`, `api`, `hawkscan-ci`, `stackhawk-data-seed` and `optimize` in `.cursor/skills/`; `stackhawk.mdc` and `stackhawk-config.mdc` in `.cursor/rules/`; `.cursor/hooks/stackhawk-stop.sh`; the `stop` entry `.cursor/hooks/stackhawk-stop.sh` in `.cursor/hooks.json`. |
-| User-level install | The same five skill folders in `~/.cursor/skills/`; `~/.cursor/hooks/stackhawk-stop.sh`; the `stop` entry `./hooks/stackhawk-stop.sh` in `~/.cursor/hooks.json`. |
-| Either install, from an earlier version | Also `hooks/stop.sh` when its second line is `# Cursor stop hook for hawkscan plugin`, its `stop` entry `.cursor/hooks/stop.sh` in `hooks.json`, and the `stackhawk-*.mdc` files in `rules/`. |
-| Cursor plugin | Turn off the `hawkscan` or `wingman` plugin in Cursor. |
-
-**Troubleshooting.**
-
-- The agent asks for a scan twice, or two StackHawk router rules load: two Cursor channels serve the project. Keep one (see the table).
-- Cursor sessions start with the StackHawk scan context although the project has no Cursor channel that adds it: Cursor imported a Claude Code install of an earlier release. Update it (see "Upgrade").
-- The installer stops with an error about `hooks.json`: the file is not valid JSON, or its `hooks` or `hooks.stop` value has the wrong type. The installer changed nothing. Correct the file, then run the installer again.
-- The stop hook does not ask for a scan: it asks once per conversation, only after a code change with no scan, and only when the turn ends normally. A headless run (`-p`) runs no stop hooks, and on Windows the hook needs bash.
-
-**What is tested.** CI runs both installers (bash and `pwsh`) into scratch projects, including an upgrade over the files of older versions. A layout check runs every StackHawk hook as Cursor runs it, for each Cursor channel alone and for a Claude Code install next to each channel. That check is a model of Cursor, built from the code of the Cursor 3.9.16 app and from live runs of the Cursor CLI. Separate live headless runs of the Cursor CLI 2026.11.13 confirmed that the session-start hook of an imported Claude Code install stays silent; that its other hooks stay silent comes from the tests and the model. The Cursor desktop app was not run live, and the headless CLI runs no stop hooks, so the stop hook counts come from the model.
+If you made an older project install (a `.cursor/` folder in a project) or turned on a StackHawk Cursor plugin, remove it first: delete the StackHawk skills, rules and stop hook from the project's `.cursor/`, or turn the plugin off.
 
 #### skills CLI (npx)
 
@@ -252,7 +224,7 @@ copilot plugin install wingman@stackhawk
 
 #### Development builds from this repository
 
-This repository is also a Claude Code, Codex and Cursor marketplace. Its installs track unreleased `main`: use them to test a change before it ships, not for everyday use.
+This repository is also a Claude Code, Codex and Cursor marketplace. Its installs track unreleased `main`: use them to test a change before it ships, not for everyday use. The exception is the Cursor user-level install from `scripts/install.sh`, which the [Cursor](#cursor) section uses for everyday installs.
 
 ```bash
 # Claude Code (and Codex): the source catalogs
