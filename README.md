@@ -172,62 +172,23 @@ Installs `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed`, and 
 
 #### Cursor
 
-Cursor reads the five skills as Agent Skills and loads a skill body only when the skill applies. StackHawk adds three small Cursor-only parts: an always-applied router rule (about 1.2 KB) that names the skills and when each applies, a rule that applies while `stackhawk.yml` is in context, and a stop hook. When a turn ends normally after a code change with no scan, the stop hook asks the agent to run the hawkscan skill, once per conversation. It stays silent after you press stop, after an error, and after its own follow-up turn.
-
-The marketplace gets its Cursor catalog and `install/` from the first release that ships them ([RELEASING.md](RELEASING.md#cursor-distribution-prerequisites)). Until then, use the [development build](#development-builds-from-this-repository).
-
-**Project install** (recommended; Cursor Cloud Agents and automations read only the repository's `.cursor/`). Run the released installer from a clone of the marketplace:
-
 ```bash
 # macOS / Linux
-git clone https://github.com/stackhawk/agent-skills-marketplace.git
-bash agent-skills-marketplace/install/install.sh --platform cursor --target .
+git clone https://github.com/stackhawk/agent-skills-marketplace.git /tmp/stackhawk-skills
+bash /tmp/stackhawk-skills/install/install.sh --platform cursor --target ~
+rm -rf /tmp/stackhawk-skills
 ```
 
 ```powershell
 # Windows
-git clone https://github.com/stackhawk/agent-skills-marketplace.git
-.\agent-skills-marketplace\install\install.ps1 -Platform cursor -Target .
+git clone https://github.com/stackhawk/agent-skills-marketplace.git "$env:TEMP\stackhawk-skills"
+& "$env:TEMP\stackhawk-skills\install\install.ps1" -Platform cursor
+Remove-Item -Recurse -Force "$env:TEMP\stackhawk-skills"
 ```
 
-This installs the skills into `.cursor/skills/`, `stackhawk.mdc` and `stackhawk-config.mdc` into `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with one entry merged into `.cursor/hooks.json`. Your other rules, skills and hooks stay.
+This installs the released StackHawk skills (five) into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes legacy StackHawk rules from `~/.cursor/rules/` only; delete retired generated rules (the names in `install/cursor-legacy-rules.txt`) inside a project's `.cursor/rules/` by hand. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again: they replace the StackHawk skills and stop hook in `~/.cursor/` and remove legacy StackHawk rules from `~/.cursor/rules/`.
 
-**User-level install** (every project on this machine): give your home directory as the target (`--target ~`; on Windows, leave out `-Target`). This installs the skills into `~/.cursor/skills/` and the stop hook into `~/.cursor/hooks.json`. Cursor has no file-based user rules, so a user-level install has no router rule. For the router rule, use project installs instead of a user-level install, not both: each adds a stop hook.
-
-**Team marketplace:** a Cursor team admin can import `stackhawk/agent-skills-marketplace` as a team marketplace. Its Cursor catalog lists the six plugins; `wingman` installs from `bundles/wingman/`, which bundles its four skills, and `hawkscan` from `cursor-plugins/hawkscan/`. Enable `wingman` or the separate plugins, not both: `hawkscan` and `wingman` each carry the router rule and the stop hook. A team marketplace that imports this source repository (`stackhawk/agent-skills`) does not install releases. StackHawk plugins that it installed before the Cursor-only folders existed have no Cursor manifest, so Cursor runs their Claude Code hooks. Import `stackhawk/agent-skills-marketplace` instead, once it has the Cursor catalog.
-
-**One Cursor channel per project.** A project install and a Cursor plugin (`hawkscan` or `wingman`) each bring their own router rule and stop hook, so use one of them in a project, not both. A user-level install is a channel for every project on this machine: its stop hook runs in each of them, so do not combine it with a project install or a Cursor plugin. Cursor does not merge two channels, and the installers do not look for another channel. A Claude Code install can stay: Cursor imports Claude Code plugins from `~/.claude`, but the StackHawk Claude Code plugins carry no Cursor rule, and their hooks do nothing when Cursor runs them (Claude Code installs of earlier releases need an update first: see "Upgrade"). Cursor then lists the StackHawk skills of that Claude Code install next to those of the Cursor channel. In the live skill smoke test (`scripts/cursor-plugin-smoke.sh`), a headless run (`-p`) of the Cursor CLI 2026.11.11 loaded a plugin's skills but did not give its rules to the agent. That CLI runs stop hooks only in interactive sessions. For the router rule in headless runs, use a project install.
-
-The stop hook is a bash script. On Windows, Cursor needs bash (for example Git for Windows) to run it. The old generated rules and their source generator have been removed. Install or upgrade with the released installer or a native Cursor plugin. A direct copy of the old source `cursor/` directory must migrate to one of those supported paths.
-
-**Upgrade.**
-
-- A project install or a user-level install: update the clone that you install from (`git pull`), then run its installer again with the same target. `git pull` updates only the clone; it does not clean the rules and hooks already copied into a project or home directory. The installer replaces the StackHawk skills, rules and stop hook. It also removes what older versions installed: the generated `stackhawk-*.mdc` rules listed in `cursor-legacy-rules.txt` (it prints how many) and the old `hooks/stop.sh` hook with its `hooks.json` entry. Your other rules, skills and hooks stay, and a second run changes nothing. To move from a development build to the released build, run `install/install.sh` (or `install.ps1`) of a marketplace clone with the same target: it replaces the same files.
-- An install from the earlier Windows instructions (`install.ps1 -Platform cursor`, before `-Target` existed) is a user-level install. Run `install.ps1 -Platform cursor` again to upgrade it, or remove it before you make project installs (see the table below).
-- A Claude Code install: Claude Code installs of releases before the Cursor-only folders have no Cursor guard in their hooks, so Cursor runs them, and their session-start hook adds the StackHawk scan context to Cursor sessions. Once the first release with the Cursor catalog is on the marketplace, update the marketplace and `hawkscan` (a `wingman` install has it as a dependency), then restart Claude Code and Cursor:
-
-  ```bash
-  claude plugin marketplace update stackhawk
-  claude plugin update hawkscan@stackhawk
-  ```
-
-**Move to another channel.** Remove the old channel first, so that each project has one:
-
-| Channel | Remove |
-|---|---|
-| Project install | The skill folders `hawkscan`, `api`, `hawkscan-ci`, `stackhawk-data-seed` and `optimize` in `.cursor/skills/`; `stackhawk.mdc` and `stackhawk-config.mdc` in `.cursor/rules/`; `.cursor/hooks/stackhawk-stop.sh`; the `stop` entry `.cursor/hooks/stackhawk-stop.sh` in `.cursor/hooks.json`. |
-| User-level install | The same five skill folders in `~/.cursor/skills/`; `~/.cursor/hooks/stackhawk-stop.sh`; the `stop` entry `./hooks/stackhawk-stop.sh` in `~/.cursor/hooks.json`. |
-| Either install, from an earlier version | Also `hooks/stop.sh` when its second line is `# Cursor stop hook for hawkscan plugin`, its `stop` entry `.cursor/hooks/stop.sh` in `hooks.json`, and the `stackhawk-*.mdc` files in `rules/`. |
-| Cursor plugin | Turn off the `hawkscan` or `wingman` plugin in Cursor. |
-
-**Troubleshooting.**
-
-- The agent asks for a scan twice, or two StackHawk router rules load: two Cursor channels serve the project. Keep one (see the table).
-- Cursor sessions start with the StackHawk scan context although the project has no Cursor channel that adds it: Cursor imported a Claude Code install of an earlier release. Update it (see "Upgrade").
-- The installer stops with an error about `hooks.json`: the file is not valid JSON, or its `hooks` or `hooks.stop` value has the wrong type. The installer changed nothing. Correct the file, then run the installer again.
-- The stop hook does not ask for a scan: it asks once per conversation, only after a code change with no scan, and only when the turn ends normally. A headless run (`-p`) runs no stop hooks, and on Windows the hook needs bash.
-
-**What is tested.** CI runs both installers (bash and `pwsh`) into scratch projects, including an upgrade over the files of older versions. A layout check runs every StackHawk hook as Cursor runs it, for each Cursor channel alone and for a Claude Code install next to each channel. That check is a model of Cursor, built from the code of the Cursor 3.9.16 app and from live runs of the Cursor CLI. Separate live headless runs of the Cursor CLI 2026.11.13 confirmed that the session-start hook of an imported Claude Code install stays silent; that its other hooks stay silent comes from the tests and the model. The Cursor desktop app was not run live, and the headless CLI runs no stop hooks, so the stop hook counts come from the model.
+If you made an older project install (a `.cursor/` folder in a project) or turned on a StackHawk Cursor plugin, remove it first: delete the skill folders `hawkscan`, `api`, `hawkscan-ci`, `stackhawk-data-seed` and `optimize` in `.cursor/skills/`, the rules `stackhawk.mdc`, `stackhawk-config.mdc` and the retired generated rules named in the marketplace `install/cursor-legacy-rules.txt` in `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with its `stop` entry in `.cursor/hooks.json`, or turn the plugin off.
 
 #### skills CLI (npx)
 
@@ -382,7 +343,7 @@ Released plugins and skills are published through [stackhawk/agent-skills-market
 | Gemini CLI | `gemini extensions install` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | GitHub Copilot | `copilot plugin install wingman@stackhawk` (or per-plugin) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
 | OpenCode | Copy to `.opencode/skills/` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
-| Cursor | `install.sh --platform cursor` (or a Cursor plugin) | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
+| Cursor | `agent-skills-marketplace/install/install.sh --platform cursor --target ~` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 
 ---
 
