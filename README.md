@@ -188,7 +188,7 @@ Remove-Item -Recurse -Force "$env:TEMP\stackhawk-skills"
 
 This installs the five StackHawk skills into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes the legacy StackHawk rules. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again: they replace the StackHawk skills and stop hook in `~/.cursor/` and remove the legacy StackHawk rules.
 
-If you made an older project install (a `.cursor/` folder in a project) or turned on a StackHawk Cursor plugin, remove it first: delete the StackHawk skills, rules and stop hook from the project's `.cursor/`, or turn the plugin off.
+If you made an older project install (a `.cursor/` folder in a project) or turned on a StackHawk Cursor plugin, remove it first: delete the skill folders `hawkscan`, `api`, `hawkscan-ci`, `stackhawk-data-seed` and `optimize` in `.cursor/skills/`, the `stackhawk.mdc` and `stackhawk-*.mdc` rules in `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with its `stop` entry in `.cursor/hooks.json`, or turn the plugin off.
 
 #### skills CLI (npx)
 
