@@ -72,7 +72,7 @@ export HAWK_API_KEY=hawk.xxxxxxxxxxxx.xxxxxxxxxxxx
 
 ### 2. Install for your platform
 
-Install released builds from [`stackhawk/agent-skills-marketplace`](https://github.com/stackhawk/agent-skills-marketplace). Every release of this repository syncs there with its version stamped in, and one marketplace commit pins one tested release for every agent. This repository (`stackhawk/agent-skills`) is the source: an install from it tracks unreleased `main` and shows the development version (`0.0.0-dev`, or no version at all). Use it only to try a change before it ships ([Development builds](#development-builds-from-this-repository)). Cursor is the exception: it installs from this repository with `scripts/install.sh`, as the [Cursor](#cursor) section shows.
+Install released builds from [`stackhawk/agent-skills-marketplace`](https://github.com/stackhawk/agent-skills-marketplace). Every release of this repository syncs there with its version stamped in, and one marketplace commit pins one tested release for every agent. This repository (`stackhawk/agent-skills`) is the source: an install from it tracks unreleased `main` and shows the development version (`0.0.0-dev`, or no version at all). Use it only to try a change before it ships ([Development builds](#development-builds-from-this-repository)).
 
 #### Claude Code
 
@@ -174,19 +174,19 @@ Installs `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed`, and 
 
 ```bash
 # macOS / Linux
-git clone https://github.com/stackhawk/agent-skills.git /tmp/stackhawk-skills
-bash /tmp/stackhawk-skills/scripts/install.sh --platform cursor --target ~
+git clone https://github.com/stackhawk/agent-skills-marketplace.git /tmp/stackhawk-skills
+bash /tmp/stackhawk-skills/install/install.sh --platform cursor --target ~
 rm -rf /tmp/stackhawk-skills
 ```
 
 ```powershell
 # Windows
-git clone https://github.com/stackhawk/agent-skills.git $env:TEMP\stackhawk-skills
-& "$env:TEMP\stackhawk-skills\scripts\install.ps1" -Platform cursor
+git clone https://github.com/stackhawk/agent-skills-marketplace.git $env:TEMP\stackhawk-skills
+& "$env:TEMP\stackhawk-skills\install\install.ps1" -Platform cursor
 Remove-Item -Recurse -Force "$env:TEMP\stackhawk-skills"
 ```
 
-This installs the five StackHawk skills into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes the legacy StackHawk rules. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again: they replace the StackHawk skills and stop hook in `~/.cursor/` and remove the legacy StackHawk rules.
+This installs the released StackHawk skills (five) into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes legacy StackHawk rules from `~/.cursor/rules/` only; delete retired generated rules (the names in `install/cursor-legacy-rules.txt`) inside a project's `.cursor/rules/` by hand. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again: they replace the StackHawk skills and stop hook in `~/.cursor/` and remove the legacy StackHawk rules.
 
 If you made an older project install (a `.cursor/` folder in a project) or turned on a StackHawk Cursor plugin, remove it first: delete the skill folders `hawkscan`, `api`, `hawkscan-ci`, `stackhawk-data-seed` and `optimize` in `.cursor/skills/`, the `stackhawk.mdc` and `stackhawk-*.mdc` rules in `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with its `stop` entry in `.cursor/hooks.json`, or turn the plugin off.
 
@@ -224,7 +224,7 @@ copilot plugin install wingman@stackhawk
 
 #### Development builds from this repository
 
-This repository is also a Claude Code, Codex and Cursor marketplace. Its installs track unreleased `main`: use them to test a change before it ships, not for everyday use. The exception is the Cursor user-level install from `scripts/install.sh`, which the [Cursor](#cursor) section uses for everyday installs.
+This repository is also a Claude Code, Codex and Cursor marketplace. Its installs track unreleased `main`: use them to test a change before it ships, not for everyday use.
 
 ```bash
 # Claude Code (and Codex): the source catalogs
@@ -343,7 +343,7 @@ Released plugins and skills are published through [stackhawk/agent-skills-market
 | Gemini CLI | `gemini extensions install` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | GitHub Copilot | `copilot plugin install wingman@stackhawk` (or per-plugin) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
 | OpenCode | Copy to `.opencode/skills/` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
-| Cursor | `scripts/install.sh --platform cursor --target ~` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
+| Cursor | `agent-skills-marketplace/install/install.sh --platform cursor --target ~` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 
 ---
 
