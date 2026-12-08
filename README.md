@@ -186,7 +186,7 @@ git clone https://github.com/stackhawk/agent-skills-marketplace.git $env:TEMP\st
 Remove-Item -Recurse -Force "$env:TEMP\stackhawk-skills"
 ```
 
-This installs the released StackHawk skills (five) into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes legacy StackHawk rules from `~/.cursor/rules/` only; delete retired generated rules (the names in `install/cursor-legacy-rules.txt`) inside a project's `.cursor/rules/` by hand. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again: they replace the StackHawk skills and stop hook in `~/.cursor/` and remove the legacy StackHawk rules.
+This installs the released StackHawk skills (five) into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes legacy StackHawk rules from `~/.cursor/rules/` only; delete retired generated rules (the names in `install/cursor-legacy-rules.txt`) inside a project's `.cursor/rules/` by hand. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again: they replace the StackHawk skills and stop hook in `~/.cursor/` and remove legacy StackHawk rules from `~/.cursor/rules/`.
 
 If you made an older project install (a `.cursor/` folder in a project) or turned on a StackHawk Cursor plugin, remove it first: delete the skill folders `hawkscan`, `api`, `hawkscan-ci`, `stackhawk-data-seed` and `optimize` in `.cursor/skills/`, the `stackhawk.mdc` and `stackhawk-*.mdc` rules in `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with its `stop` entry in `.cursor/hooks.json`, or turn the plugin off.
 
