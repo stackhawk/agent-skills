@@ -172,21 +172,21 @@ Installs `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed`, and 
 
 #### Cursor
 
-Run the released installer from the root of your project:
-
 ```bash
 # macOS / Linux
-git clone https://github.com/stackhawk/agent-skills-marketplace.git
-bash agent-skills-marketplace/install/install.sh --platform cursor --target .
+git clone https://github.com/stackhawk/agent-skills.git /tmp/stackhawk-skills
+bash /tmp/stackhawk-skills/scripts/install.sh --platform cursor --target ~
+rm -rf /tmp/stackhawk-skills
 ```
 
 ```powershell
 # Windows
-git clone https://github.com/stackhawk/agent-skills-marketplace.git
-.\agent-skills-marketplace\install\install.ps1 -Platform cursor -Target .
+git clone https://github.com/stackhawk/agent-skills.git $env:TEMP\stackhawk-skills
+& "$env:TEMP\stackhawk-skills\scripts\install.ps1" -Platform cursor
+Remove-Item -Recurse -Force "$env:TEMP\stackhawk-skills"
 ```
 
-This installs the five StackHawk skills into `.cursor/skills/`, with a small router rule and a stop hook, and removes the old StackHawk Cursor Rules. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, pull the clone and run the installer again. StackHawk does not recommend Cursor Rules as a way to use the skills.
+This installs the five StackHawk skills into `~/.cursor/skills/` and the stop hook into `~/.cursor/`, for every project. It writes no rules, and it removes the legacy StackHawk rules. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, run the same commands again. StackHawk does not recommend Cursor Rules as a way to use the skills.
 
 **Upgrade.**
 
@@ -371,7 +371,7 @@ Released plugins and skills are published through [stackhawk/agent-skills-market
 | Gemini CLI | `gemini extensions install` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | GitHub Copilot | `copilot plugin install wingman@stackhawk` (or per-plugin) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
 | OpenCode | Copy to `.opencode/skills/` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
-| Cursor | `agent-skills-marketplace/install/install.sh --platform cursor` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
+| Cursor | `scripts/install.sh --platform cursor --target ~` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 
 ---
 
