@@ -176,7 +176,7 @@ Installs `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed`, and 
 2. Paste the full URL `https://github.com/stackhawk/agent-skills-marketplace` (`owner/name` alone does not work).
 3. Install **wingman**.
 
-`wingman` brings the full skill set. Cursor documents this import under [Installing skills from a repository](https://docs.grok.com/build/agents-window/skills.md). The plugin adds a small always-applied router rule that names the skills and when each applies, a rule that applies while `stackhawk.yml` is in context, and a stop hook: when a turn ends normally after a code change with no scan, it asks the agent to run the hawkscan skill, once per conversation. StackHawk does not recommend Cursor Rules as a way to use the skills, and the old generated rules and their generator have been removed.
+`wingman` brings `hawkscan`, `stackhawk-api`, `stackhawk-data-seed` and `stackhawk-optimize`; to set up HawkScan in CI, install `hawkscan-ci` from the same import. Cursor documents this import under [Installing skills from a repository](https://docs.grok.com/build/agents-window/skills.md). The plugin adds a small always-applied router rule that names the skills and when each applies, a rule that applies while `stackhawk.yml` is in context, and a stop hook: when a turn ends normally after a code change with no scan, it asks the agent to run the hawkscan skill, once per conversation. StackHawk does not recommend Cursor Rules as a way to use the skills, and the old generated rules and their generator have been removed.
 
 A Cursor team admin can import the same URL as a team marketplace.
 
@@ -196,12 +196,13 @@ git clone https://github.com/stackhawk/agent-skills-marketplace.git
 
 This installs the skills into `.cursor/skills/`, `stackhawk.mdc` and `stackhawk-config.mdc` into `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with one entry merged into `.cursor/hooks.json`. Your other rules, skills and hooks stay. The stop hook is a bash script, so on Windows Cursor needs bash (for example Git for Windows) to run it. The [development build](#development-builds-from-this-repository) tracks unreleased `main` and is for testing a change.
 
-Use the plugin or the installer in a project, not both: each brings its own router rule and stop hook. A Claude Code install can stay: Cursor lists its skills next to those of the Cursor channel, and its hooks do nothing when Cursor runs them (Claude Code installs of earlier releases need an update first: see "Upgrade").
+Use the plugin or the installer in a project, not both: each brings its own router rule and stop hook.
 
 **Upgrade.**
 
 - A project install or a user-level install: update the clone that you install from (`git pull`), then run its installer again with the same target. `git pull` updates only the clone; it does not clean the rules and hooks already copied into a project or home directory. The installer replaces the StackHawk skills, rules and stop hook. It also removes what older versions installed: the generated `stackhawk-*.mdc` rules listed in `cursor-legacy-rules.txt` (it prints how many) and the old `hooks/stop.sh` hook with its `hooks.json` entry. Your other rules, skills and hooks stay, and a second run changes nothing. To move from a development build to the released build, run `install/install.sh` (or `install.ps1`) of a marketplace clone with the same target: it replaces the same files.
 - An install from the earlier Windows instructions (`install.ps1 -Platform cursor`, before `-Target` existed) is a user-level install. Run `install.ps1 -Platform cursor` again to upgrade it, or remove it before you make project installs (see the table below).
+- A Claude Code install can stay: Cursor lists its skills next to those of the Cursor channel, and its hooks do nothing when Cursor runs them. Claude Code installs of earlier releases need an update first (next item).
 - A Claude Code install: Claude Code installs of releases before the Cursor-only folders have no Cursor guard in their hooks, so Cursor runs them, and their session-start hook adds the StackHawk scan context to Cursor sessions. Update the marketplace and `hawkscan` (a `wingman` install has it as a dependency), then restart Claude Code and Cursor:
 
   ```bash
