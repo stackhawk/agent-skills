@@ -196,7 +196,7 @@ git clone https://github.com/stackhawk/agent-skills-marketplace.git
 
 This installs the skills into `.cursor/skills/`, `stackhawk.mdc` and `stackhawk-config.mdc` into `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with one entry merged into `.cursor/hooks.json`. Your other rules, skills and hooks stay. The stop hook is a bash script, so on Windows Cursor needs bash (for example Git for Windows) to run it. The [development build](#development-builds-from-this-repository) tracks unreleased `main` and is for testing a change.
 
-Use the plugin or the installer in a project, not both: each brings its own router rule and stop hook.
+Use one of `wingman`, the `hawkscan` plugin or the installer in a project, not both: each brings its own router rule and stop hook.
 
 **Upgrade.**
 
@@ -381,7 +381,7 @@ Released plugins and skills are published through [stackhawk/agent-skills-market
 | Gemini CLI | `gemini extensions install` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | GitHub Copilot | `copilot plugin install wingman@stackhawk` (or per-plugin) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
 | OpenCode | Copy to `.opencode/skills/` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
-| Cursor | `agent-skills-marketplace/install/install.sh --platform cursor` (or a Cursor plugin) | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
+| Cursor | `wingman` from Customize > From GitHub Repository (headless: `agent-skills-marketplace/install/install.sh --platform cursor`) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
 
 ---
 
