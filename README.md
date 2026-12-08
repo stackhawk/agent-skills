@@ -172,15 +172,7 @@ Installs `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed`, and 
 
 #### Cursor
 
-1. In Cursor, open **Customize** and choose **From GitHub Repository**.
-2. Paste the full URL `https://github.com/stackhawk/agent-skills-marketplace` (`owner/name` alone does not work).
-3. Install **wingman**.
-
-`wingman` brings `hawkscan`, `stackhawk-api`, `stackhawk-data-seed` and `stackhawk-optimize`; to set up HawkScan in CI, install `hawkscan-ci` from the same import. Cursor documents this import under [Installing skills from a repository](https://docs.grok.com/build/agents-window/skills.md). The plugin adds a small always-applied router rule that names the skills and when each applies, a rule that applies while `stackhawk.yml` is in context, and a stop hook: when a turn ends normally after a code change with no scan, it asks the agent to run the hawkscan skill, once per conversation. StackHawk does not recommend Cursor Rules as a way to use the skills, and the old generated rules and their generator have been removed.
-
-A Cursor team admin can import the same URL as a team marketplace.
-
-**Headless CLI or CI.** For a project install without the Cursor app, run the released installer from a clone of the marketplace:
+Run the released installer from the root of your project:
 
 ```bash
 # macOS / Linux
@@ -194,9 +186,7 @@ git clone https://github.com/stackhawk/agent-skills-marketplace.git
 .\agent-skills-marketplace\install\install.ps1 -Platform cursor -Target .
 ```
 
-This installs the skills into `.cursor/skills/`, `stackhawk.mdc` and `stackhawk-config.mdc` into `.cursor/rules/`, and `.cursor/hooks/stackhawk-stop.sh` with one entry merged into `.cursor/hooks.json`. Your other rules, skills and hooks stay. The stop hook is a bash script, so on Windows Cursor needs bash (for example Git for Windows) to run it. The [development build](#development-builds-from-this-repository) tracks unreleased `main` and is for testing a change.
-
-Use one of `wingman`, the `hawkscan` plugin or the installer in a project, not both: each brings its own router rule and stop hook.
+This installs the five StackHawk skills into `.cursor/skills/`, with a small router rule and a stop hook, and removes the old StackHawk Cursor Rules. On Windows, Cursor needs bash (for example Git for Windows) to run the stop hook. To update, pull the clone and run the installer again. StackHawk does not recommend Cursor Rules as a way to use the skills.
 
 **Upgrade.**
 
@@ -381,7 +371,7 @@ Released plugins and skills are published through [stackhawk/agent-skills-market
 | Gemini CLI | `gemini extensions install` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | GitHub Copilot | `copilot plugin install wingman@stackhawk` (or per-plugin) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
 | OpenCode | Copy to `.opencode/skills/` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
-| Cursor | `wingman` from Customize > From GitHub Repository (headless: `agent-skills-marketplace/install/install.sh --platform cursor`) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
+| Cursor | `agent-skills-marketplace/install/install.sh --platform cursor` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 
 ---
 
