@@ -204,7 +204,8 @@ def test_listing_the_cursor_only_wingman_in_the_claude_catalog_fails(scratch, wi
 # A Claude Code install that Cursor imports adds no router rule and no stop hook that acts; one
 # native Cursor install (a Cursor catalog plugin or a project install) loads one of each, and a
 # user-level install loads the stop hook alone. Two native installs load two stop hooks: the
-# README and RELEASING.md tell users to pick one.
+# README documents only the user-level install and tells users to remove an older project install
+# or Cursor plugin first.
 
 @pytest.mark.parametrize("prefer_cursor", [True, False], ids=["cursor-manifest", "claude-manifest"])
 def test_a_claude_code_install_of_wingman_from_the_source_adds_no_router_and_no_acting_stop_hook(source, prefer_cursor):

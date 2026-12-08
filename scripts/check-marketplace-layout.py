@@ -51,7 +51,8 @@ live runs of its 2026.11.13 CLI, not from a live run of every case:
 It does not count two native Cursor installs together (two Cursor catalog plugins that carry
 the router, a Cursor catalog plugin and a project install, or a user-level install and either of
 them): each pair loads the stop hook twice, and the router twice when both carry it. The README
-tells users to pick one.
+documents only the user-level install and tells users to remove an older project install or
+Cursor plugin first.
 
 Usage:
   check-marketplace-layout.py [--version X.Y.Z] [--no-installers] [--run-installers] ROOT
