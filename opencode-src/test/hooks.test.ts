@@ -70,6 +70,20 @@ describe("hawkscan hooks", () => {
     assert.deepEqual(await hooks.reminder("ses_a"), {})
   })
 
+  it("queue nothing for a commit that finishes after the hawkscan skill of the same step", async () => {
+    const repo = makeRepo()
+    const { hooks } = setup(repo)
+    hooks.takeInstruction("ses_a")
+    await hooks.beforeShell(shell("c8", "git commit -m app"))
+    await hooks.afterSkill({ tool: "skill", sessionID: "ses_a", id: "s2", input: { id: "hawkscan" } })
+    commitFile(repo, "app.py", "app")
+    assert.equal(await hooks.afterShell(shell("c8", "git commit -m app")), undefined)
+    assert.equal(hooks.takeInstruction("ses_a"), undefined)
+    // A commit of a later step is asked about again.
+    await commitThroughShell(hooks, repo, "c9")
+    assert.ok(hooks.takeInstruction("ses_a"))
+  })
+
   it("drop the instruction when a shell call runs hawk scan", async () => {
     const repo = makeRepo()
     const { hooks } = setup(repo)

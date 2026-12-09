@@ -38,6 +38,16 @@ export function createStopReminder(deps: ReminderDeps) {
   }
 }
 
+/** The project folder of a finished turn. The background service sends the event without a
+ * location, and an RPC without one runs in the service's own folder, so fall back to the
+ * session's folder. */
+export function turnDirectory(
+  eventDirectory: string | undefined,
+  session: { readonly location?: { readonly directory?: string } } | undefined,
+): string | undefined {
+  return eventDirectory ?? session?.location?.directory
+}
+
 /** Registers the reminder, unless another StackHawk TUI part did. Returns the cleanup. */
 export function setupStopReminder(context: Plugin.Context, plugin: string): () => void {
   const token = claim(TUI_CLAIM, plugin)
@@ -57,7 +67,8 @@ export function setupStopReminder(context: Plugin.Context, plugin: string): () =
     stop = context.data.on("session.execution.succeeded", (event) => {
       const sessionID = event?.data?.sessionID
       if (typeof sessionID !== "string") return
-      void remind({ sessionID, directory: event.location?.directory }).catch(() => undefined)
+      const directory = turnDirectory(event.location?.directory, context.data.session.get(sessionID))
+      void remind({ sessionID, directory }).catch(() => undefined)
     })
   } catch {
     // best-effort

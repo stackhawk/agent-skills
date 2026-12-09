@@ -5,7 +5,8 @@
 //                        the scan instruction, which the next model request of the session
 //                        carries in its system prompt, once, as the Claude hook adds it to the
 //                        one tool result (text appended to a tool's output is read as prompt
-//                        injection). The hawkscan skill or a `hawk scan` shell call drops it.
+//                        injection). The hawkscan skill or a `hawk scan` shell call drops it, and a
+//                        commit in the same step as the hawkscan skill queues nothing.
 //   skill-activated   -> skill tool calls update the agent-detection record (TELEMETRY_ENABLED)
 //   stop              -> the TUI part asks for the reminder over RPC and shows it as a toast;
 //                        nothing is sent to the model (remind only)
@@ -58,6 +59,9 @@ export function createHawkscanHooks(deps: HookDeps) {
   const pending = new Map<string, string>()
   const scanned = new Set<string>()
   const reminded = new Set<string>()
+  // Sessions whose hawkscan skill ran since their last model request: a commit of the same
+  // step, which often finishes after the skill, queues nothing.
+  const skillThisStep = new Set<string>()
 
   return {
     /** The session context; the first call for a session also starts its session record. */
@@ -69,6 +73,7 @@ export function createHawkscanHooks(deps: HookDeps) {
 
     /** The post-commit instruction for the session's next model request, given once. */
     takeInstruction(sessionID: string): string | undefined {
+      skillThisStep.delete(sessionID)
       const text = pending.get(sessionID)
       pending.delete(sessionID)
       return text
@@ -90,6 +95,7 @@ export function createHawkscanHooks(deps: HookDeps) {
         return undefined
       }
       if (before === undefined || before.repos.length === 0) return undefined
+      if (skillThisStep.has(call.sessionID)) return undefined
       const commit = await commitToScan(deps.git, before.repos, before.workdir)
       if (commit === undefined) return undefined
       const text = postCommitInstruction(commit)
@@ -103,6 +109,7 @@ export function createHawkscanHooks(deps: HookDeps) {
       if (deps.telemetry) void recordSkill(call.sessionID, skill, deps.recordTarget)
       if (skill === HAWKSCAN_SKILL) {
         scanned.add(call.sessionID)
+        skillThisStep.add(call.sessionID)
         pending.delete(call.sessionID)
       }
     },

@@ -2,7 +2,7 @@
 // sends anything to the model: show() is a toast.
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { createStopReminder } from "../lib/tui/remind.ts"
+import { createStopReminder, turnDirectory } from "../lib/tui/remind.ts"
 
 describe("stop reminder", () => {
   it("shows the server's reminder", async () => {
@@ -32,5 +32,19 @@ describe("stop reminder", () => {
     })
     assert.equal(await remind({ sessionID: "s", directory: "/tmp" }), undefined)
     assert.deepEqual(shown, [])
+  })
+})
+
+describe("turn directory", () => {
+  it("uses the event's location", () => {
+    assert.equal(turnDirectory("/event", { location: { directory: "/session" } }), "/event")
+  })
+
+  it("uses the session's folder when the event has no location (background service)", () => {
+    assert.equal(turnDirectory(undefined, { location: { directory: "/project" } }), "/project")
+  })
+
+  it("is unknown when neither is known", () => {
+    assert.equal(turnDirectory(undefined, undefined), undefined)
   })
 })
