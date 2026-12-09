@@ -171,11 +171,17 @@ cd .cursor/skills/ && ln -s ../../plugins/<name>/skills/<name> <name>
 bullet with the skill name and when it applies. The router is always applied in Cursor, so keep
 it under its 2,000-byte budget.
 
-**6. Add to `.version-bump.json`** — add the Codex manifest (`stamp_only`) and the SKILL.md under
-`files`, and the Claude manifest under `unversioned`:
+**5b. Add the OpenCode entry** `opencode-src/plugins/<catalog-name>.ts` (copy an existing one:
+`export default stackhawkPlugin("stackhawk-<name>")`), then run
+`python3 scripts/generate-opencode-plugins.py` to write `opencode-plugins/<catalog-name>/`. Never edit
+that folder by hand; `--check` fails on drift.
+
+**6. Add to `.version-bump.json`** — add the Codex manifest (`stamp_only`), the OpenCode
+`package.json` and the SKILL.md under `files`, and the Claude manifest under `unversioned`:
 ```json
 { "path": "plugins/<name>/.codex-plugin/plugin.json", "field": "version", "type": "json", "stamp_only": true },
 { "path": "plugins/<name>/.cursor-plugin/plugin.json", "field": "version", "type": "json", "stamp_only": true },
+{ "path": "opencode-plugins/<catalog-name>/package.json", "field": "version", "type": "json" },
 { "path": "plugins/<name>/skills/<name>/SKILL.md", "field": "version", "type": "yaml-frontmatter" }
 ```
 
