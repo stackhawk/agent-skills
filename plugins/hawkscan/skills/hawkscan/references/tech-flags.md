@@ -6,8 +6,9 @@ Auto-detect your application's technology stack and configure StackHawk tech fla
 > Phase 0c — used only when the optimize skill can't create a scan policy (no `WRITE_POLICY`,
 > e.g. a Member or View Only user, or no `ORG_POLICY_MANAGEMENT`). `hawk op policy create
 > --dry-run` cannot detect that: it returns before any API call and passes even for a Member.
-> The signal is a real `policy create` failing with `Access denied` / an unauthorized-feature
-> error; do not retry it. Members can still set tech flags (they hold `WRITE_APPLICATION`;
+> The only signal is a real `policy create` failing with `Access denied` / an
+> unauthorized-feature error (a refused `policy delete` means no `DELETE_POLICY`, not this);
+> do not retry it. Members can still set tech flags (they hold `WRITE_APPLICATION`;
 > View Only does not), and the user hands optimize's proposed policy to an Owner, Admin, or
 > Team Admin (see SKILL.md Phase 0c). The preferred path is the optimize skill's Setup mode
 > (a non-destructive named scan policy). The heuristics below are unchanged and apply to both.

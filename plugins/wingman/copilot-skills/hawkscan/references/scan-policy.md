@@ -90,9 +90,10 @@ edit, assign, or delete a scan policy. The platform refuses with a bare 401, and
 `Access denied ... may require a feature flag ... or elevated privileges`: read that as a
 permission refusal. `hawk op policy create --dry-run` never detects it, because it returns before
 any API call. No `hawk op` command reports permissions yet (a future `hawk op whoami` will), so
-the check is reactive: the first real `policy create` that fails that way means "no
-`WRITE_POLICY`". Do not retry, and do not improvise another route to a policy change. Work down
-this ladder instead:
+the check is reactive: only a real `policy create` that fails that way means "no
+`WRITE_POLICY`". A refused `policy delete` alone means no `DELETE_POLICY` (a Team Admin can
+create but not delete); that is not this case. Do not retry, and do not improvise another
+route to a policy change. Work down this ladder instead:
 
 1. **Tech flags.** `hawk op app tech-flags` needs only `WRITE_APPLICATION`, which Members hold
    (View Only does not). Use the SKILL.md Phase 0c fallback detection.

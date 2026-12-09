@@ -139,8 +139,8 @@ non-destructive (a named trial policy referenced via `app.scanPolicy.name`; the 
 are untouched) and stays re-runnable via `/optimize`. Skipping it leaves the agent hand-building
 a policy, which silently hits the traps in [`references/scan-policy.md`](references/scan-policy.md)
 (dropped `STRENGTH_LOW`/`THRESHOLD_LOW`, lost passive rules) — read that file before any policy edit.
-→ **Fallback** (no `WRITE_POLICY`, e.g. a Member): `--dry-run` never detects it (no API call). A real `policy create`
-failing with `Access denied` / an unauthorized-feature error means recommend-only: no retry, no other policy route. Then,
+→ **Fallback** (no `WRITE_POLICY`, e.g. a Member): `--dry-run` never detects it (no API call). Only a real `policy create`
+refused with `Access denied` / an unauthorized-feature error means recommend-only (a refused `policy delete` does not): no retry, no other policy route. Then,
 on codebase evidence (package.json, pom.xml, go.mod, requirements.txt, Gemfile, *.csproj), disable all then enable only
 detected flags via `hawk op app tech-flags`; if none, skip. Member ladder + admin hand-off: [`references/scan-policy.md`](references/scan-policy.md#no-write_policy-member--view-only)
 → Fallback detection heuristics + flag names: [`references/tech-flags.md`](references/tech-flags.md)
