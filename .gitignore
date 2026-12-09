@@ -9,6 +9,10 @@ docs/
 .idea/
 *.iml
 
+# Node (opencode-src/ dev tooling; the generated OpenCode packages carry no dependencies)
+node_modules/
+opencode-src/package-lock.json
+
 # Python
 __pycache__/
 *.py[cod]

@@ -19,3 +19,6 @@ plugins/*/skills/** text eol=lf
 cursor-plugins/** text eol=lf
 plugins/wingman/copilot-skills/** text eol=lf
 cursor-src/** text eol=lf
+# The OpenCode packages (scripts/generate-opencode-plugins.py --check) and their sources, too.
+opencode-plugins/** text eol=lf
+opencode-src/** text eol=lf

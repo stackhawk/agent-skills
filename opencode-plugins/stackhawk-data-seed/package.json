@@ -1,0 +1,29 @@
+{
+  "name": "@stackhawk/opencode-stackhawk-data-seed",
+  "version": "0.0.0-dev",
+  "description": "Read a target repo and emit checked-in seed artifacts so HawkScan has data to scan. Generates SQL / HTTP / gRPC / Mongo / shell steps across the target repo and any upstream services it depends on, plus a manifest and a credentials handoff file that hawkscan consumes.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://docs.stackhawk.com",
+  "repository": "https://github.com/stackhawk/agent-skills",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "data-seed",
+    "seed-data",
+    "hawkscan",
+    "dast",
+    "test-data",
+    "fixtures"
+  ],
+  "exports": {
+    ".": "./server.ts"
+  },
+  "files": [
+    "server.ts",
+    "lib",
+    "skills",
+    "README.md"
+  ]
+}

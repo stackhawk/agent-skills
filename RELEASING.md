@@ -80,7 +80,7 @@ If the workflow fails, inspect the job logs, fix the cause, and re-run the faile
 
 ## Cursor distribution prerequisites
 
-This repository builds what the marketplace publishes. `scripts/export-marketplace.py` writes the release payload of one commit, and `scripts/check-marketplace-layout.py` checks the payload and the synced marketplace. The export reads the commit with `git archive`, never the working tree. It refuses a commit whose generated files (the wingman skill copies, the Cursor adapter) differ from what its sources give, stamps the version as the validate job does, and writes the same bytes for the same commit and version. `--verify DIR` checks an export that exists: see "Hand sync".
+This repository builds what the marketplace publishes. `scripts/export-marketplace.py` writes the release payload of one commit, and `scripts/check-marketplace-layout.py` checks the payload and the synced marketplace. The export reads the commit with `git archive`, never the working tree. It refuses a commit whose generated files (the wingman skill copies, the Cursor adapter, the OpenCode plugins) differ from what its sources give, stamps the version as the validate job does, and writes the same bytes for the same commit and version. `--verify DIR` checks an export that exists: see "Hand sync".
 
 ### Source layout
 
@@ -98,6 +98,10 @@ The Cursor app and the Cursor CLI import Claude Code plugins: their skills, rule
 | `cursor-plugins/wingman/` | the Cursor catalog only | Its Cursor manifest, its own copies of the four skills in `skills/`, the two rules, the Cursor stop hook and a README. All generated. |
 
 `scripts/generate-wingman-skills.sh` writes the three skill copies (`plugins/wingman/copilot-skills/`, `cursor-plugins/wingman/skills/` and `cursor-plugins/hawkscan/skills/`) in one run. `scripts/generate-cursor-adapter.py` writes the rest of `cursor-plugins/` from `cursor-src/`. Its `--check` fails on a missing, changed, stale or not executable file there, on CRLF line endings and on a symlink, on skill copies that differ, on a Cursor rule or hook in a Claude-listed folder, on any Cursor file (a Cursor manifest, `rules/`, `hooks/cursor/` or any `.mdc`) in `plugins/hawkscan` or `plugins/wingman`, and on a Claude or Codex catalog that lists `cursor-plugins/` or `cursor-src/`. Every other plugin serves both catalogs from its `plugins/<name>` folder, and its Cursor manifest names only its skills. `python3 scripts/check-marketplace-layout.py --no-installers .` checks the source catalogs as the release checks the marketplace.
+
+### OpenCode plugins
+
+`scripts/generate-opencode-plugins.py` writes one OpenCode package per plugin of the Claude catalog into `opencode-plugins/<name>/` from `opencode-src/` and the skills; its `--check` fails on drift. The release stamps their `package.json` and regenerates their skill copies (the "Regenerate the OpenCode plugins" step), and the export does the same in its stamped copy, but the export does not carry them yet: it stays format 2. Publishing them to the marketplace needs a new export format that the marketplace sync reads first (see "Rollout order"), and ships as a later change.
 
 ### Export layout
 

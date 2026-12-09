@@ -176,9 +176,14 @@ def test_release_stamp_round_trip(tmp_path):
         proc = subprocess.run(["bash", *cmd], cwd=root, capture_output=True, text=True, check=False)
         assert proc.returncode == 0, proc.stdout + proc.stderr
 
+    def py(*cmd):
+        proc = subprocess.run([sys.executable, *cmd], cwd=root, capture_output=True, text=True, check=False)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
     # The order of the validate job in release.yml.
     sh("scripts/bump-version.sh", "9.8.7")
     sh("scripts/generate-wingman-skills.sh")
+    py("scripts/generate-opencode-plugins.py")
     for folder in (CURSOR_HAWKSCAN, CURSOR_WINGMAN):
         with open(os.path.join(root, folder, ".cursor-plugin/plugin.json")) as f:
             stamped = json.load(f)
@@ -190,6 +195,7 @@ def test_release_stamp_round_trip(tmp_path):
     sh("scripts/check-version.sh", "9.8.7")
     sh("scripts/bump-version.sh", "--placeholder")
     sh("scripts/generate-wingman-skills.sh")
+    py("scripts/generate-opencode-plugins.py")
     assert run_generator("--check", root=root).returncode == 0
     assert tree_digest(root) == before
 

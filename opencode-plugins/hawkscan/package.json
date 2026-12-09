@@ -1,0 +1,32 @@
+{
+  "name": "@stackhawk/opencode-hawkscan",
+  "version": "0.0.0-dev",
+  "description": "Configure, run, and interpret HawkScan DAST results. Generates stackhawk.yml configs, runs scans via CLI or Docker, and transforms security findings into prioritized fix tasks for your coding agent.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://docs.stackhawk.com",
+  "repository": "https://github.com/stackhawk/agent-skills",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "security",
+    "dast",
+    "appsec",
+    "hawkscan",
+    "stackhawk",
+    "api-security",
+    "vulnerability-scanning"
+  ],
+  "exports": {
+    ".": "./server.ts",
+    "./tui": "./tui.ts"
+  },
+  "files": [
+    "server.ts",
+    "tui.ts",
+    "lib",
+    "skills",
+    "README.md"
+  ]
+}
