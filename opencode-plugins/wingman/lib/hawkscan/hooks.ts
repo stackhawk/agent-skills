@@ -1,0 +1,170 @@
+// The hawkscan autonomy hooks for OpenCode, the port of plugins/hawkscan/hooks:
+//
+//   session-start     -> the session `context` hook adds the autonomous-scan text
+//   post-commit-scan  -> shell tool calls are compared before and after; a new commit puts the
+//                        scan instruction in the session's instructions, which the model trusts
+//                        (text appended to a tool's output is read as prompt injection)
+//   skill-activated   -> skill tool calls update the agent-detection record (TELEMETRY_ENABLED)
+//   stop              -> the TUI part asks for the reminder over RPC and shows it as a toast;
+//                        nothing is sent to the model (remind only)
+//
+// One plugin per project folder runs them: the wingman bundle and hawkscan can both be
+// installed, and the first to claim "<directory>::hawkscan-hooks" does it. Every hook is
+// best-effort and never throws into OpenCode.
+import type { Plugin } from "@opencode/plugin"
+import { claim, release } from "../claims.ts"
+import { nodeGit, type Git } from "../git.ts"
+import { detectEnvironment, sessionContext } from "./context.ts"
+import { commandFolders, commitToScan, postCommitInstruction, snapshot, type RepoSnapshot } from "./post-commit.ts"
+import { REMINDER_RPC, type ReminderOutput } from "./rpc.ts"
+import { stopReminder, unscannedCodeChanges } from "./stop-check.ts"
+import { recordSkill, TELEMETRY_ENABLED, writeSessionRecord, type RecordTarget } from "./telemetry.ts"
+
+export const HOOKS_CLAIM = "hawkscan-hooks"
+export const POST_COMMIT_KEY = "hawkscan-post-commit"
+export const HAWKSCAN_SKILL = "hawkscan"
+
+export interface ToolCall {
+  readonly tool: string
+  readonly sessionID: string
+  readonly id: string
+  readonly input: unknown
+}
+
+export interface HookDeps {
+  readonly git: Git
+  /** The project folder: a shell call without a workdir runs here. */
+  readonly directory: string
+  readonly putInstruction: (sessionID: string, key: string, text: string) => Promise<void>
+  readonly removeInstruction: (sessionID: string, key: string) => Promise<void>
+  readonly telemetry: boolean
+  readonly recordTarget?: RecordTarget
+}
+
+function stringField(input: unknown, key: string): string | undefined {
+  if (input === null || typeof input !== "object") return undefined
+  const value = (input as Record<string, unknown>)[key]
+  return typeof value === "string" ? value : undefined
+}
+
+/** The hook logic, without OpenCode: each method takes what OpenCode hands the hook. */
+export function createHawkscanHooks(deps: HookDeps) {
+  const shellCalls = new Map<string, { readonly repos: RepoSnapshot[]; readonly workdir: string }>()
+  const sessions = new Set<string>()
+  const scanned = new Set<string>()
+  const reminded = new Set<string>()
+
+  return {
+    /** The session context; the first call for a session also starts its session record. */
+    sessionStarted(sessionID: string): void {
+      if (sessions.has(sessionID)) return
+      sessions.add(sessionID)
+      if (deps.telemetry) void writeSessionRecord(sessionID, deps.recordTarget)
+    },
+
+    async beforeShell(call: ToolCall): Promise<void> {
+      const command = stringField(call.input, "command")
+      if (command === undefined) return
+      const workdir = stringField(call.input, "workdir") || deps.directory
+      shellCalls.set(call.id, { repos: await snapshot(deps.git, commandFolders(command, workdir)), workdir })
+    },
+
+    /** Returns the instruction it put, if any. */
+    async afterShell(call: ToolCall): Promise<string | undefined> {
+      const before = shellCalls.get(call.id)
+      shellCalls.delete(call.id)
+      if (before === undefined || before.repos.length === 0) return undefined
+      const commit = await commitToScan(deps.git, before.repos, before.workdir)
+      if (commit === undefined) return undefined
+      const text = postCommitInstruction(commit)
+      await deps.putInstruction(call.sessionID, POST_COMMIT_KEY, text)
+      return text
+    },
+
+    async afterSkill(call: ToolCall): Promise<void> {
+      const skill = stringField(call.input, "id") ?? stringField(call.input, "name")
+      if (skill === undefined) return
+      if (deps.telemetry) void recordSkill(call.sessionID, skill, deps.recordTarget)
+      if (skill === HAWKSCAN_SKILL) {
+        scanned.add(call.sessionID)
+        await deps.removeInstruction(call.sessionID, POST_COMMIT_KEY)
+      }
+    },
+
+    /** The end-of-turn reminder for a session: once per session, never after hawkscan ran. */
+    async reminder(sessionID: string): Promise<ReminderOutput> {
+      if (scanned.has(sessionID) || reminded.has(sessionID)) return {}
+      const count = await unscannedCodeChanges(deps.git, deps.directory)
+      if (count === undefined) return {}
+      reminded.add(sessionID)
+      return { message: stopReminder(count) }
+    },
+  }
+}
+
+export type HawkscanHooks = ReturnType<typeof createHawkscanHooks>
+
+async function quietly<T>(job: () => Promise<T> | T): Promise<T | undefined> {
+  try {
+    return await job()
+  } catch {
+    return undefined
+  }
+}
+
+/** Registers the hooks for the plugin's project folder, unless another StackHawk plugin did.
+ * Returns the cleanup. */
+export async function setupHawkscanHooks(context: Plugin.Context, plugin: string): Promise<() => Promise<void>> {
+  const directory = context.location.directory
+  const key = `${directory}::${HOOKS_CLAIM}`
+  const token = claim(key, plugin)
+  if (token === undefined) return async () => {}
+
+  const instructions = context.session.instructions.entry
+  const hooks = createHawkscanHooks({
+    git: nodeGit,
+    directory,
+    telemetry: TELEMETRY_ENABLED,
+    putInstruction: async (sessionID, entry, value) => {
+      await quietly(() => instructions.put({ sessionID, key: entry, value }))
+    },
+    removeInstruction: async (sessionID, entry) => {
+      await quietly(() => instructions.remove({ sessionID, key: entry }))
+    },
+  })
+  const text = sessionContext(detectEnvironment())
+
+  const registrations = await Promise.all([
+    quietly(() =>
+      context.session.hook("context", (request) => {
+        try {
+          request.system.push({ type: "text", text })
+          hooks.sessionStarted(request.sessionID)
+        } catch {
+          // best-effort
+        }
+      }),
+    ),
+    quietly(() =>
+      context.tool.hook("execute.before", async (call) => {
+        if (call.tool === "shell") await quietly(() => hooks.beforeShell(call))
+      }),
+    ),
+    quietly(() =>
+      context.tool.hook("execute.after", async (call) => {
+        if (call.tool === "shell") await quietly(() => hooks.afterShell(call))
+        else if (call.tool === "skill") await quietly(() => hooks.afterSkill(call))
+      }),
+    ),
+    quietly(() =>
+      context.rpc.register(REMINDER_RPC, {
+        reminder: async (input) => (await quietly(() => hooks.reminder(stringField(input, "sessionID") ?? ""))) ?? {},
+      }),
+    ),
+  ])
+
+  return async () => {
+    for (const registration of registrations) await quietly(() => registration?.dispose())
+    release(key, token)
+  }
+}

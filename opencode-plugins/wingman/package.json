@@ -1,0 +1,31 @@
+{
+  "name": "@stackhawk/opencode-wingman",
+  "version": "0.0.0-dev",
+  "description": "StackHawk umbrella plugin \u2014 installs the default StackHawk skill set (hawkscan, api, data-seed, optimize) in one command for the combined hawk CLI.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://docs.stackhawk.com",
+  "repository": "https://github.com/stackhawk/agent-skills",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "security",
+    "appsec",
+    "stackhawk",
+    "hawk",
+    "dast",
+    "umbrella"
+  ],
+  "exports": {
+    ".": "./server.ts",
+    "./tui": "./tui.ts"
+  },
+  "files": [
+    "server.ts",
+    "tui.ts",
+    "lib",
+    "skills",
+    "README.md"
+  ]
+}
