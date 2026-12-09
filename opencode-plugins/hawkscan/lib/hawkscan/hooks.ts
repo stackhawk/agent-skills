@@ -1,9 +1,11 @@
 // The hawkscan autonomy hooks for OpenCode, the port of plugins/hawkscan/hooks:
 //
 //   session-start     -> the session `context` hook adds the autonomous-scan text
-//   post-commit-scan  -> shell tool calls are compared before and after; a new commit puts the
-//                        scan instruction in the session's instructions, which the model trusts
-//                        (text appended to a tool's output is read as prompt injection)
+//   post-commit-scan  -> shell tool calls are compared before and after; a new commit queues
+//                        the scan instruction, which the next model request of the session
+//                        carries in its system prompt, once, as the Claude hook adds it to the
+//                        one tool result (text appended to a tool's output is read as prompt
+//                        injection). The hawkscan skill or a `hawk scan` shell call drops it.
 //   skill-activated   -> skill tool calls update the agent-detection record (TELEMETRY_ENABLED)
 //   stop              -> the TUI part asks for the reminder over RPC and shows it as a toast;
 //                        nothing is sent to the model (remind only)
@@ -21,7 +23,6 @@ import { stopReminder, unscannedCodeChanges } from "./stop-check.ts"
 import { recordSkill, TELEMETRY_ENABLED, writeSessionRecord, type RecordTarget } from "./telemetry.ts"
 
 export const HOOKS_CLAIM = "hawkscan-hooks"
-export const POST_COMMIT_KEY = "hawkscan-post-commit"
 export const HAWKSCAN_SKILL = "hawkscan"
 
 export interface ToolCall {
@@ -35,8 +36,6 @@ export interface HookDeps {
   readonly git: Git
   /** The project folder: a shell call without a workdir runs here. */
   readonly directory: string
-  readonly putInstruction: (sessionID: string, key: string, text: string) => Promise<void>
-  readonly removeInstruction: (sessionID: string, key: string) => Promise<void>
   readonly telemetry: boolean
   readonly recordTarget?: RecordTarget
 }
@@ -47,10 +46,16 @@ function stringField(input: unknown, key: string): string | undefined {
   return typeof value === "string" ? value : undefined
 }
 
+/** True when a shell command runs `hawk scan`. */
+export function runsHawkScan(command: string): boolean {
+  return /(?:^|[\s;&|(`])(?:\S*\/)?hawk\s+scan(?:$|[\s;&|)`])/.test(command)
+}
+
 /** The hook logic, without OpenCode: each method takes what OpenCode hands the hook. */
 export function createHawkscanHooks(deps: HookDeps) {
   const shellCalls = new Map<string, { readonly repos: RepoSnapshot[]; readonly workdir: string }>()
   const sessions = new Set<string>()
+  const pending = new Map<string, string>()
   const scanned = new Set<string>()
   const reminded = new Set<string>()
 
@@ -62,6 +67,13 @@ export function createHawkscanHooks(deps: HookDeps) {
       if (deps.telemetry) void writeSessionRecord(sessionID, deps.recordTarget)
     },
 
+    /** The post-commit instruction for the session's next model request, given once. */
+    takeInstruction(sessionID: string): string | undefined {
+      const text = pending.get(sessionID)
+      pending.delete(sessionID)
+      return text
+    },
+
     async beforeShell(call: ToolCall): Promise<void> {
       const command = stringField(call.input, "command")
       if (command === undefined) return
@@ -69,15 +81,19 @@ export function createHawkscanHooks(deps: HookDeps) {
       shellCalls.set(call.id, { repos: await snapshot(deps.git, commandFolders(command, workdir)), workdir })
     },
 
-    /** Returns the instruction it put, if any. */
+    /** Returns the instruction it queued, if any. */
     async afterShell(call: ToolCall): Promise<string | undefined> {
       const before = shellCalls.get(call.id)
       shellCalls.delete(call.id)
+      if (runsHawkScan(stringField(call.input, "command") ?? "")) {
+        pending.delete(call.sessionID)
+        return undefined
+      }
       if (before === undefined || before.repos.length === 0) return undefined
       const commit = await commitToScan(deps.git, before.repos, before.workdir)
       if (commit === undefined) return undefined
       const text = postCommitInstruction(commit)
-      await deps.putInstruction(call.sessionID, POST_COMMIT_KEY, text)
+      pending.set(call.sessionID, text)
       return text
     },
 
@@ -87,7 +103,7 @@ export function createHawkscanHooks(deps: HookDeps) {
       if (deps.telemetry) void recordSkill(call.sessionID, skill, deps.recordTarget)
       if (skill === HAWKSCAN_SKILL) {
         scanned.add(call.sessionID)
-        await deps.removeInstruction(call.sessionID, POST_COMMIT_KEY)
+        pending.delete(call.sessionID)
       }
     },
 
@@ -120,18 +136,7 @@ export async function setupHawkscanHooks(context: Plugin.Context, plugin: string
   const token = claim(key, plugin)
   if (token === undefined) return async () => {}
 
-  const instructions = context.session.instructions.entry
-  const hooks = createHawkscanHooks({
-    git: nodeGit,
-    directory,
-    telemetry: TELEMETRY_ENABLED,
-    putInstruction: async (sessionID, entry, value) => {
-      await quietly(() => instructions.put({ sessionID, key: entry, value }))
-    },
-    removeInstruction: async (sessionID, entry) => {
-      await quietly(() => instructions.remove({ sessionID, key: entry }))
-    },
-  })
+  const hooks = createHawkscanHooks({ git: nodeGit, directory, telemetry: TELEMETRY_ENABLED })
   const text = sessionContext(detectEnvironment())
 
   const registrations = await Promise.all([
@@ -140,6 +145,8 @@ export async function setupHawkscanHooks(context: Plugin.Context, plugin: string
         try {
           request.system.push({ type: "text", text })
           hooks.sessionStarted(request.sessionID)
+          const instruction = hooks.takeInstruction(request.sessionID)
+          if (instruction !== undefined) request.system.push({ type: "text", text: instruction })
         } catch {
           // best-effort
         }

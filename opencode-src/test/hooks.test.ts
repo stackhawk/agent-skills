@@ -1,29 +1,25 @@
-// The hook logic as OpenCode drives it: shell calls around a commit put the post-commit
-// instruction, the hawkscan skill removes it and silences the reminder, the reminder comes
-// once per session, and telemetry writes nothing while it is off.
+// The hook logic as OpenCode drives it: shell calls around a commit queue the post-commit
+// instruction for the next model request only, the hawkscan skill or a `hawk scan` call drops
+// it (the skill also silences the reminder), the reminder comes once per session, and
+// telemetry writes nothing while it is off.
 import assert from "node:assert/strict"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { nodeGit } from "../lib/git.ts"
-import { createHawkscanHooks, POST_COMMIT_KEY } from "../lib/hawkscan/hooks.ts"
+import { createHawkscanHooks, runsHawkScan } from "../lib/hawkscan/hooks.ts"
 import { commitFile, makeRepo, tempDir, write } from "./helpers.ts"
 
 function setup(directory: string, telemetry = false, home = tempDir()) {
-  const instructions = new Map<string, string>()
-  const hooks = createHawkscanHooks({
-    git: nodeGit,
-    directory,
-    telemetry,
-    recordTarget: { home, pid: 1234 },
-    putInstruction: async (sessionID, key, text) => {
-      instructions.set(`${sessionID}/${key}`, text)
-    },
-    removeInstruction: async (sessionID, key) => {
-      instructions.delete(`${sessionID}/${key}`)
-    },
-  })
-  return { hooks, instructions, home }
+  const hooks = createHawkscanHooks({ git: nodeGit, directory, telemetry, recordTarget: { home, pid: 1234 } })
+  return { hooks, home }
+}
+
+async function commitThroughShell(hooks: ReturnType<typeof setup>["hooks"], repo: string, id: string): Promise<string> {
+  await hooks.beforeShell(shell(id, "git commit -m app"))
+  const sha = commitFile(repo, `${id}.py`, "app")
+  await hooks.afterShell(shell(id, "git commit -m app"))
+  return sha
 }
 
 const shell = (id: string, command: string, workdir?: string) => ({
@@ -34,44 +30,71 @@ const shell = (id: string, command: string, workdir?: string) => ({
 })
 
 describe("hawkscan hooks", () => {
-  it("put the post-commit instruction after a commit, in the session's instructions", async () => {
+  it("give the post-commit instruction to the next model request only", async () => {
     const repo = makeRepo()
-    const { hooks, instructions } = setup(repo)
+    const { hooks } = setup(repo)
     await hooks.beforeShell(shell("c1", "git commit -m app"))
     const sha = commitFile(repo, "app.py", "app")
     const text = await hooks.afterShell(shell("c1", "git commit -m app"))
     assert.ok(text?.includes(sha))
-    assert.equal(instructions.get(`ses_a/${POST_COMMIT_KEY}`), text)
+    assert.equal(hooks.takeInstruction("ses_b"), undefined)
+    assert.equal(hooks.takeInstruction("ses_a"), text)
+    assert.equal(hooks.takeInstruction("ses_a"), undefined)
   })
 
   it("use the call's workdir", async () => {
     const parent = tempDir()
     const project = makeRepo(parent, "project")
     const other = makeRepo(parent, "other")
-    const { hooks, instructions } = setup(project)
+    const { hooks } = setup(project)
     await hooks.beforeShell(shell("c2", "git commit -m x", other))
     commitFile(other, "x.py", "x")
     await hooks.afterShell(shell("c2", "git commit -m x", other))
-    assert.equal(instructions.size, 1)
+    assert.ok(hooks.takeInstruction("ses_a"))
   })
 
   it("put nothing for a shell call that commits nothing", async () => {
     const repo = makeRepo()
-    const { hooks, instructions } = setup(repo)
+    const { hooks } = setup(repo)
     await hooks.beforeShell(shell("c3", "ls"))
     assert.equal(await hooks.afterShell(shell("c3", "ls")), undefined)
-    assert.equal(instructions.size, 0)
+    assert.equal(hooks.takeInstruction("ses_a"), undefined)
   })
 
-  it("remove the instruction and silence the reminder once hawkscan runs", async () => {
+  it("drop the instruction and silence the reminder once the hawkscan skill runs", async () => {
     const repo = makeRepo()
-    const { hooks, instructions } = setup(repo)
-    await hooks.beforeShell(shell("c4", "git commit"))
-    commitFile(repo, "app.py", "app")
-    await hooks.afterShell(shell("c4", "git commit"))
+    const { hooks } = setup(repo)
+    await commitThroughShell(hooks, repo, "c4")
     await hooks.afterSkill({ tool: "skill", sessionID: "ses_a", id: "s1", input: { id: "hawkscan" } })
-    assert.equal(instructions.size, 0)
+    assert.equal(hooks.takeInstruction("ses_a"), undefined)
     assert.deepEqual(await hooks.reminder("ses_a"), {})
+  })
+
+  it("drop the instruction when a shell call runs hawk scan", async () => {
+    const repo = makeRepo()
+    const { hooks } = setup(repo)
+    await commitThroughShell(hooks, repo, "c5")
+    await hooks.beforeShell(shell("c6", "hawk scan stackhawk.yml"))
+    await hooks.afterShell(shell("c6", "hawk scan stackhawk.yml"))
+    assert.equal(hooks.takeInstruction("ses_a"), undefined)
+  })
+
+  it("queue nothing for a command that commits and runs hawk scan", async () => {
+    const repo = makeRepo()
+    const { hooks } = setup(repo)
+    await hooks.beforeShell(shell("c7", "git commit -m app && hawk scan"))
+    commitFile(repo, "app.py", "app")
+    assert.equal(await hooks.afterShell(shell("c7", "git commit -m app && hawk scan")), undefined)
+    assert.equal(hooks.takeInstruction("ses_a"), undefined)
+  })
+
+  it("tell a hawk scan command apart from other commands", () => {
+    for (const command of ["hawk scan", "cd app && hawk scan stackhawk.yml", "/usr/local/bin/hawk scan -e x", "(hawk scan)"]) {
+      assert.equal(runsHawkScan(command), true, command)
+    }
+    for (const command of ["hawk op app list", "echo hawkscan", "hawk scanner", "nighthawk scan", "git commit -m 'hawk'"]) {
+      assert.equal(runsHawkScan(command), false, command)
+    }
   })
 
   it("remind once per session when code changed without a scan", async () => {

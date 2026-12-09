@@ -1,43 +1,57 @@
-// The OpenCode hooks say what the Claude Code hooks say, word for word: the texts are read
-// from plugins/hawkscan/hooks and compared, so an edit to one side fails here until the other
-// side follows.
+// The OpenCode hooks say what the Claude Code hooks say, word for word: each Claude hook in
+// plugins/hawkscan/hooks runs as Claude Code runs it (a payload on stdin, JSON on stdout), and
+// its emitted text is compared, so an edit to one side fails here until the other side follows.
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { execFileSync } from "node:child_process"
+import { chmodSync, writeFileSync } from "node:fs"
+import { delimiter, join } from "node:path"
 import { describe, it } from "node:test"
 import { sessionContext } from "../lib/hawkscan/context.ts"
 import { postCommitInstruction } from "../lib/hawkscan/post-commit.ts"
 import { stopReminder } from "../lib/hawkscan/stop-check.ts"
-import { REPO_ROOT } from "./helpers.ts"
+import { commitFile, git, makeRepo, REPO_ROOT, tempDir } from "./helpers.ts"
 
-function hookText(hook: string, variable: string): string {
-  const script = readFileSync(join(REPO_ROOT, "plugins", "hawkscan", "hooks", hook), "utf8")
-  const match = new RegExp(`^${variable}="([\\s\\S]*?)(?<!\\\\)"$`, "m").exec(script)
-  assert.ok(match, `${hook} has no ${variable}`)
-  return match[1].replace(/\\"/g, '"')
+function runHook(hook: string, cwd: string, payload: unknown, extra: NodeJS.ProcessEnv = {}): Record<string, any> {
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: tempDir(), ...extra }
+  for (const name of ["CURSOR_VERSION", "CURSOR_PROJECT_DIR", "HAWK_API_KEY"]) if (!(name in extra)) delete env[name]
+  const out = execFileSync("bash", [join(REPO_ROOT, "plugins", "hawkscan", "hooks", hook)], {
+    cwd,
+    env,
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+  })
+  return JSON.parse(out)
 }
 
 describe("parity with the Claude Code hooks", () => {
   it("session context", () => {
-    const expected = hookText("session-start", "context_text")
-      .replace("${hawk_available}", "true (CLI)")
-      .replace("${has_api_key}", "false")
-    assert.equal(sessionContext({ hawkRuntime: "true (CLI)", hasApiKey: false }), expected)
+    const bin = tempDir()
+    writeFileSync(join(bin, "hawk"), "#!/bin/sh\n")
+    chmodSync(join(bin, "hawk"), 0o755)
+    const output = runHook("session-start", tempDir(), { session_id: "s", source: "startup" }, {
+      PATH: `${bin}${delimiter}${process.env.PATH}`,
+      HAWK_API_KEY: "key",
+    })
+    assert.equal(output.hookSpecificOutput.additionalContext, sessionContext({ hawkRuntime: "true (CLI)", hasApiKey: true }))
   })
 
   it("post-commit instruction", () => {
-    const sha = "0123456789abcdef0123456789abcdef01234567"
-    const expected = hookText("post-commit-scan", "context_text")
-      .replaceAll("${short_sha}", "0123456")
-      .replaceAll("${commit_sha}", sha)
-    assert.equal(postCommitInstruction({ sha, shortSha: "0123456", dir: "/r" }), expected)
+    const repo = makeRepo()
+    const sha = commitFile(repo, "app.py", "add app")
+    const shortSha = git(repo, "rev-parse", "--short", sha)
+    const output = runHook("post-commit-scan", repo, {
+      tool_name: "Bash",
+      tool_input: { command: "git commit -m 'add app'" },
+      tool_response: {},
+    })
+    assert.equal(output.hookSpecificOutput.additionalContext, postCommitInstruction({ sha, shortSha, dir: repo }))
   })
 
   it("stop reminder", () => {
-    const expected = hookText("stop", "reminder")
-      .replace("<hawkscan-reminder>", "")
-      .replace("</hawkscan-reminder>", "")
-      .replace("${file_count}", "3")
-    assert.equal(stopReminder(3), expected)
+    const repo = makeRepo()
+    commitFile(repo, "app.py", "add app")
+    commitFile(repo, "lib.ts", "add lib")
+    const output = runHook("stop", repo, { session_id: "s", stop_hook_active: false })
+    assert.equal(output.stopReason, `<hawkscan-reminder>${stopReminder(2)}</hawkscan-reminder>`)
   })
 })
