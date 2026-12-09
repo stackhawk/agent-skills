@@ -136,7 +136,7 @@ When one or more config-class gaps are open, loop back to SKILL.md's Step 2b (tu
 
 **Additive-only.** Every fix applied during iteration must add coverage: wire a spec, turn
 on the Ajax Spider, correct an auth recipe, add a missing surface's config. Iteration must
-**never** widen `excludePaths`, raise `failureThreshold`, add `excludePlugins`, or otherwise
+**never** widen `excludePaths`, raise `failureThreshold`, add `excludePluginIds`, or otherwise
 weaken the scan so it happens to pass the gate. If the only way to close a gap is to reduce
 what gets scanned, that is not a pass — report the honest gap instead of manufacturing a
 clean one.

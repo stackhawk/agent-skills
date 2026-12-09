@@ -77,16 +77,22 @@ without triggering the fix loop while still recording them in the platform.
 
 ### Exclude specific scan plugins
 
-If a specific check consistently produces false positives for your stack:
+There is no `hawk.scan.excludePlugins` key: hawk ignores it and `hawk validate config` still
+passes. A plugin is excluded through a named org policy plus `app.scanPolicy.excludePluginIds`:
 
 ```yaml
-hawk:
-  scan:
-    excludePlugins:
-      - 10096  # Timestamp Disclosure (common false positive on API timestamps)
+app:
+  scanPolicy:
+    name: <EXISTING_POLICY_NAME>   # confirm the exact name: hawk op policy list --format json
+    excludePluginIds:
+      - "<PLUGIN_ID>"              # a plugin that is slow or noisy and finds nothing
 ```
 
-Use this sparingly. Prefer path exclusions over disabling entire plugins.
+A wrong policy name fails the whole scan, so check it first. Use this only for a plugin that is
+slow or noisy and reports nothing, and say so in the summary (policy name, plugin id, why).
+**Never** exclude a plugin to clear an open finding: that hides the finding, it does not resolve
+it. A false positive goes to [API triage](#triaging-via-the-api); a real finding goes to the fix
+loop. Prefer path exclusions over disabling entire plugins.
 
 ## Triaging via the API
 

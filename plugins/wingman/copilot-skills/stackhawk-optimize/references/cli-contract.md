@@ -14,8 +14,11 @@ Notes:
 - `policy get` prints a full `ScanPolicy` JSON (tech flags + plugins) suitable for editing
   and re-submitting via `policy create --file`.
 - Policy names must match `^[A-Z0-9_]+$`, ≤256 chars.
-- All write commands support `--dry-run`; use it in preflight to detect missing
-  permissions/feature flags without making changes.
+- All write commands support `--dry-run`, which validates the name and JSON locally and
+  returns before any API call. It does **not** detect a missing `WRITE_POLICY` /
+  `DELETE_POLICY` (it passes even for a Member); only a real write's `Access denied` /
+  unauthorized-feature error does. A refused `policy create` means no `WRITE_POLICY`; a
+  refused `policy delete` means only no `DELETE_POLICY` (e.g. a Team Admin).
 - `scan metrics --format json` returns `MetricsJson` (paths[] with metrics + flags,
   operations[], request_health, scan_flags). The skill consumes this in the post-scan
   refine loop (see `metrics-and-refine.md`); it does not recompute metrics.
