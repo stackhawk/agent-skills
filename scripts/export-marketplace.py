@@ -26,18 +26,23 @@ from this repository:
                                    the Cursor hooks. The installers read the rules and the stop
                                    hook there, the same path in agent-skills and in the
                                    marketplace.
+  opencode/<name>/                 the OpenCode plugin of each plugin of the Claude catalog, the
+                                   wingman bundle included: opencode-plugins/<name> as in the
+                                   source, a self-contained package with copies of its skills.
+                                   OpenCode installs it from the marketplace as a git subfolder
+                                   (#main::path:opencode/<name>), which drops symlinks.
   .cursor-plugin/marketplace.json  the Cursor catalog, with marketplace sources
   install/                         install.sh, install.ps1 and cursor-legacy-rules.txt
-  export-manifest.json             format 2: the commit, the version, the folder of each plugin
-                                   in the Claude snapshots and in the Cursor catalog, and the
-                                   mode, size and sha256 of every other file
+  export-manifest.json             format 3: the commit, the version, the folder of each plugin
+                                   in the Claude snapshots, in the Cursor catalog and in
+                                   opencode/, and the mode, size and sha256 of every other file
 
 It reads the commit with git archive (LF line endings, whatever the checkout's settings),
 never the working tree. It refuses a commit whose generated files (the wingman skill copies,
-the Cursor adapter) differ from what its sources give, because a direct install from the
-source reads them as committed. Like the release validate job, it then stamps the version with
-scripts/bump-version.sh, regenerates the wingman bundle and checks the versions, the bundle
-and the Cursor adapter. Then it checks the payload with scripts/check-marketplace-layout.py,
+the Cursor adapter, the OpenCode plugins) differ from what its sources give, because a direct
+install from the source reads them as committed. Like the release validate job, it then stamps
+the version with scripts/bump-version.sh, regenerates the wingman bundle and the OpenCode
+plugins, and checks the versions, the bundle and the Cursor adapter. Then it checks the payload with scripts/check-marketplace-layout.py,
 runs the installers against it, and moves it to the destination only when every check
 passes. The same commit and version always give the same bytes and modes.
 
@@ -74,8 +79,9 @@ VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?")
 PLUGIN_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 MANIFEST_NAME = "export-manifest.json"
 # Format 2 moved the Cursor parts of hawkscan out of plugins/hawkscan into
-# cursor-plugins/hawkscan, and added the "cursor" map. A sync that reads format 1 refuses it.
-FORMAT = 2
+# cursor-plugins/hawkscan, and added the "cursor" map. Format 3 added opencode/<name>/ and the
+# "opencode" map. A sync that reads an older format only refuses it.
+FORMAT = 3
 INSTALLER_DIR = "install"
 INSTALLER_FILES = ("install.sh", "install.ps1", "cursor-legacy-rules.txt")
 
@@ -102,6 +108,9 @@ CURSOR_ONLY_README = "README.md"
 BUNDLED_SKILLS = "copilot-skills"
 BUNDLED_SKILLS_README = "README.md"
 CURSOR_MANIFEST = ".cursor-plugin/plugin.json"
+# The OpenCode plugins: opencode-plugins/<name> in the source, opencode/<name> in the export.
+OPENCODE_SOURCE = "opencode-plugins"
+OPENCODE_ROOT = "opencode"
 
 # The generators of the committed files. Run on the extracted commit before the stamp, they
 # must change nothing: a commit whose generated files differ from its sources is refused, not
@@ -109,12 +118,14 @@ CURSOR_MANIFEST = ".cursor-plugin/plugin.json"
 GENERATOR_STEPS = (
     ["bash", "scripts/generate-wingman-skills.sh"],
     [sys.executable, "scripts/generate-cursor-adapter.py"],
+    [sys.executable, "scripts/generate-opencode-plugins.py"],
 )
 
 # The release validate steps, run in the extracted commit after the stamp.
 STAMP_STEPS = (
     ["bash", "scripts/bump-version.sh", "{version}"],
     ["bash", "scripts/generate-wingman-skills.sh"],
+    [sys.executable, "scripts/generate-opencode-plugins.py"],
     ["bash", "scripts/check-version.sh", "{version}"],
     ["bash", "scripts/test-wingman-skills.sh"],
     [sys.executable, "scripts/generate-cursor-adapter.py", "--check"],
@@ -230,8 +241,9 @@ def preflight(tree):
     if changed:
         raise ExportError("the generated files of the commit differ from what its sources give: "
                           f"{', '.join(changed[:8])}{' ...' if len(changed) > 8 else ''}. Run "
-                          "'bash scripts/generate-wingman-skills.sh' and "
-                          "'python3 scripts/generate-cursor-adapter.py', then commit the result")
+                          "'bash scripts/generate-wingman-skills.sh', "
+                          "'python3 scripts/generate-cursor-adapter.py' and "
+                          "'python3 scripts/generate-opencode-plugins.py', then commit the result")
 
 
 def stamp(tree, version):
@@ -392,8 +404,8 @@ def published_cursor_folder(tree, name, claude_source, cursor_source):
 
 
 def payload(tree):
-    """The Claude plugins, the Cursor sources of the umbrellas, and relative path -> (bytes,
-    executable) for every file of the payload but the manifest."""
+    """The Claude plugins, the Cursor folder and the OpenCode folder of each plugin, and
+    relative path -> (bytes, executable) for every file of the payload but the manifest."""
     plugins = claude_plugins(tree)
     catalog, cursor = cursor_sources(tree, plugins)
     files = {}
@@ -407,10 +419,14 @@ def payload(tree):
     for name in CURSOR_ONLY_PUBLISHED:
         for rel, value in published_cursor_folder(tree, name, plugins[name], cursor[name]).items():
             files[f"{CURSOR_ONLY_ROOT}/{name}/{rel}"] = value
+    opencode = {}
+    for name in plugins:
+        opencode[name] = f"{OPENCODE_ROOT}/{name}"
+        add_folder(files, tree, f"{OPENCODE_SOURCE}/{name}", opencode[name])
     files[".cursor-plugin/marketplace.json"] = (cursor_catalog(catalog), False)
     for name in INSTALLER_FILES:
         add_file(files, tree, f"scripts/{name}", f"{INSTALLER_DIR}/{name}")
-    return plugins, {name: export_cursor_folder(name) for name in cursor}, files
+    return plugins, {name: export_cursor_folder(name) for name in cursor}, opencode, files
 
 
 def add_file(files, tree, source, target):
@@ -421,12 +437,13 @@ def add_file(files, tree, source, target):
         files[target] = (f.read(), bool(os.stat(full).st_mode & 0o111))
 
 
-def manifest(files, commit, version, plugins, cursor):
+def manifest(files, commit, version, plugins, cursor, opencode):
     """plugins maps each plugin to its Claude-listed source folder (its snapshot is
     plugins/<name>), and bundles each umbrella to the same, as sources.json does in the
     marketplace. cursor maps each plugin to the folder of the export that the Cursor catalog
     installs it from: bundles/<name> for an umbrella, cursor-plugins/<name> for another
-    Cursor-only plugin, plugins/<name> for the rest."""
+    Cursor-only plugin, plugins/<name> for the rest. opencode maps each plugin to its OpenCode
+    package, opencode/<name>."""
     return dump_json({
         "format": FORMAT,
         "source": {"commit": commit},
@@ -434,6 +451,7 @@ def manifest(files, commit, version, plugins, cursor):
         "plugins": plugins,
         "bundles": {name: plugins[name] for name in BUNDLES},
         "cursor": cursor,
+        "opencode": opencode,
         "files": [
             {"path": rel, "mode": "100755" if executable else "100644",
              "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
@@ -478,8 +496,8 @@ def export(source_repo, ref, version, dest):
             extract(source_repo, commit, tree)
             preflight(tree)
             stamp(tree, version)
-            plugins, cursor, files = payload(tree)
-        write({**files, MANIFEST_NAME: (manifest(files, commit, version, plugins, cursor), False)}, stage)
+            plugins, cursor, opencode, files = payload(tree)
+        write({**files, MANIFEST_NAME: (manifest(files, commit, version, plugins, cursor, opencode), False)}, stage)
         errors = load_layout_check().check(stage, version=version, run_installers=True)
         if errors:
             raise ExportError("the payload fails the layout check:\n  " + "\n  ".join(errors))
@@ -501,7 +519,8 @@ def layout_path(rel, plugins):
         return False
     if rel == ".cursor-plugin/marketplace.json" or rel in {f"{INSTALLER_DIR}/{n}" for n in INSTALLER_FILES}:
         return True
-    folders = {"plugins": plugins, "bundles": BUNDLES, CURSOR_ONLY_ROOT: CURSOR_ONLY_PUBLISHED}
+    folders = {"plugins": plugins, "bundles": BUNDLES, CURSOR_ONLY_ROOT: CURSOR_ONLY_PUBLISHED,
+               OPENCODE_ROOT: plugins}
     return parts[0] in folders and len(parts) > 2 and parts[1] in folders[parts[0]]
 
 

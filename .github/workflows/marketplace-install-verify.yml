@@ -60,7 +60,7 @@ on:
         required: true
         default: "all"
         type: choice
-        options: [all, claude-code, codex, copilot, agy, cursor, skills-cli]
+        options: [all, claude-code, codex, copilot, agy, cursor, opencode, skills-cli]
 
 permissions:
   contents: read
@@ -366,6 +366,55 @@ jobs:
               exit "$rc"
             fi
           done
+
+  # ── OpenCode ─────────────────────────────────────────────────────────────────
+  # OpenCode 2.x installs a plugin from a git subfolder of the marketplace:
+  # `opencode plugin add '<repo>#main::path:opencode/<name>'`. No catalog is involved.
+  #   local:  a bare git repository whose opencode/ holds this checkout's opencode-plugins/,
+  #           as the marketplace sync publishes them, then `plugin add git+file://…`.
+  #   remote: `plugin add github:<marketplace_repo>#main::path:opencode/<name>`, the literal
+  #           user command.
+  # scripts/opencode-plugin-smoke.py --spec installs wingman and hawkscan into scratch HOME and
+  # XDG folders and checks each plugin is active, listed at a commit and current, and that
+  # the four wingman skills and hawkscan's are each listed once. No model is used.
+  opencode:
+    name: opencode
+    if: ${{ inputs.tool == 'all' || inputs.tool == 'opencode' }}
+    runs-on: ubuntu-latest
+    env:
+      OPENCODE_VERSION: v2.5.0
+      OPENCODE_LINUX_X64_SHA256: 2f98ccdfaeb230b02cefc2088cf550bd35bc4e25118d1e4def4da953acd3e128
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install OpenCode
+        run: |
+          archive="$RUNNER_TEMP/opencode-linux-x64.tar.gz"
+          curl -fsSL -o "$archive" \
+            "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_VERSION}/opencode-linux-x64.tar.gz"
+          echo "${OPENCODE_LINUX_X64_SHA256}  ${archive}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/opencode"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/opencode"
+          "$RUNNER_TEMP/opencode/opencode" --version
+      - name: Build the local marketplace repository
+        if: env.SOURCE_MODE == 'local'
+        run: |
+          work="$RUNNER_TEMP/market-src"
+          mkdir -p "$work/opencode"
+          cp -R opencode-plugins/. "$work/opencode/"
+          git -C "$work" init -q -b main
+          git -C "$work" add -A
+          git -C "$work" -c user.name=ci -c user.email=ci@example.invalid commit -qm "opencode fixture"
+          git clone -q --bare "$work" "$RUNNER_TEMP/market.git"
+      - name: Install wingman and hawkscan with opencode plugin add
+        run: |
+          if [ "$SOURCE_MODE" = local ]; then
+            base="git+file://$RUNNER_TEMP/market.git#main"
+          else
+            base="github:${MARKETPLACE_REPO}#main"
+          fi
+          python3 scripts/opencode-plugin-smoke.py --opencode "$RUNNER_TEMP/opencode/opencode" \
+            --spec "wingman=${base}::path:opencode/wingman" \
+            --spec "hawkscan=${base}::path:opencode/hawkscan"
 
   # ── skills CLI (npx skills) ──────────────────────────────────────────────────
   # `npx skills add <source>` discovers SKILL.md files only and ignores every

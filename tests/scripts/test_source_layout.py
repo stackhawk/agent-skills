@@ -169,6 +169,24 @@ def test_the_layout_check_passes_on_the_source(source):
     assert LAYOUT.check(str(source), require_installers=False) == []
 
 
+def test_every_catalog_plugin_has_an_opencode_plugin_in_the_source(source):
+    assert sorted(os.listdir(source / "opencode-plugins")) == sorted(catalog(source, ".claude-plugin/marketplace.json"))
+
+
+@pytest.mark.parametrize("change, needle", [
+    (lambda root: shutil.rmtree(root / "opencode-plugins" / "hawkscan-ci"), "missing opencode-plugins/hawkscan-ci"),
+    (lambda root: shutil.rmtree(root / "opencode-plugins" / "wingman" / "skills" / "stackhawk-optimize"),
+     "opencode-plugins/wingman: carries the skills"),
+    (lambda root: os.remove(root / "opencode-plugins" / "hawkscan" / "tui.ts"), "export ./tui names ./tui.ts, which is missing"),
+    (lambda root: os.symlink("../../plugins/api/skills/api", root / "opencode-plugins" / "stackhawk-api" / "skills" / "linked"),
+     "a symlink"),
+])
+def test_a_broken_opencode_plugin_fails_the_layout_check(scratch, change, needle):
+    change(scratch)
+    errors = LAYOUT.check(str(scratch), require_installers=False)
+    assert any(needle in error for error in errors), errors
+
+
 @pytest.mark.parametrize("plugin", ["wingman", "hawkscan"])
 @pytest.mark.parametrize("part", ["rules/stackhawk.mdc", "hooks/cursor/stop.sh", "hooks/cursor/plugin-hooks.json",
                                   ".cursor-plugin/plugin.json", "notes/pointer.mdc"])
@@ -329,7 +347,7 @@ def lf_paths():
     legacy rule list that install.sh reads line by line, and every JSON file, which the scripts
     stamp and write with LF."""
     listed = git(REPO_ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard").decode().split("\0")
-    tops = ("cursor-plugins/", "plugins/wingman/copilot-skills/", "cursor-src/")
+    tops = ("cursor-plugins/", "plugins/wingman/copilot-skills/", "cursor-src/", "opencode-plugins/", "opencode-src/")
 
     def wanted(rel):
         parts = rel.split("/")
@@ -357,7 +375,8 @@ def test_generated_copies_and_hook_scripts_stay_lf_in_every_checkout():
                      "cursor-src/hooks/stop.sh", f"{CURSOR_HAWKSCAN}/hooks/cursor/hooks.json",
                      "plugins/api/skills/api/SKILL.md",
                      "scripts/cursor-legacy-rules.txt", "plugins/wingman/.codex-plugin/plugin.json",
-                     "gemini-extension.json", ".cursor-plugin/marketplace.json"):
+                     "gemini-extension.json", ".cursor-plugin/marketplace.json",
+                     "opencode-plugins/wingman/skills/hawkscan/SKILL.md", "opencode-src/lib/skills.ts"):
         assert expected in paths
     attributes = eol_attributes(paths)
     assert {p: v for p, v in attributes.items() if v != "lf"} == {}

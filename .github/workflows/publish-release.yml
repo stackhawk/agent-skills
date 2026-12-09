@@ -109,13 +109,16 @@ jobs:
           if [ "$value" = older ]; then
             echo "::warning::Marketplace already has a newer release than ${RELEASE_TAG}; this run publishes nothing"
           fi
-      # The next four steps are the validate job of release.yml; tests/scripts/test_release_workflow.py
+      # The next five steps are the validate job of release.yml; tests/scripts/test_release_workflow.py
       # keeps the two in step.
       - name: Stamp the release version
         run: bash scripts/bump-version.sh "$RELEASE_VERSION"
       - name: Regenerate the wingman bundled skills
         # Also the skill copies of the Cursor-only hawkscan plugin (cursor-plugins/hawkscan/skills/).
         run: bash scripts/generate-wingman-skills.sh
+      - name: Regenerate the OpenCode plugins
+        # Their package.json and skill copies carry the version (scripts/check-version.sh checks both).
+        run: python3 scripts/generate-opencode-plugins.py
       - name: Validate the stamped tree
         # The layout check covers direct installs from this repository, which is a Claude Code
         # and a Cursor marketplace too: no install may load the router rule or the stop hook twice,

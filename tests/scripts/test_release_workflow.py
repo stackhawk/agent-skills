@@ -16,10 +16,12 @@ use). The role assumption is skipped, and the App token mint in the push steps i
 dummy token. The GitHub Release and baseline steps run against stand-in `gh` and `biodome` that
 record their calls. The scratch marketplace holds a stand-in sync, not the real one:
   - OLD_SYNC takes only --source-repo and --tag, as the marketplace sync before --export did;
-  - FORMAT_2_SYNC checks what the release gives it (the tag names the commit; the export is format 2
+  - FORMAT_2_SYNC refuses an export of another format, as the marketplace sync did before it took
+    the OpenCode plugins (format 3);
+  - EXPORT_SYNC checks what the release gives it (the tag names the commit; the export is format 3
     of that commit and version; Cursor installs hawkscan from cursor-plugins/hawkscan and wingman
-    from bundles/wingman) and writes the export into the marketplace with the catalogs that the
-    release stages. So the steps after it (the marketplace tests, the layout check with the
+    from bundles/wingman; OpenCode installs wingman from opencode/wingman) and writes the export
+    into the marketplace with the catalogs that the release stages. So the steps after it (the marketplace tests, the layout check with the
     installers, the staging script, the push) run on a real payload.
 The real sync and its own checks are tested in the marketplace repository.
 """
@@ -70,8 +72,8 @@ parser.add_argument("--tag", required=True)
 parser.parse_args()
 '''
 
-FORMAT_2_SYNC = '''\
-"""A stand-in for the format-2 marketplace sync. It checks what the release gives it, records it
+EXPORT_SYNC = '''\
+"""A stand-in for the format-3 marketplace sync. It checks what the release gives it, records it
 in $SYNC_RECORD, and writes the export into this checkout with the catalogs the release stages."""
 import argparse
 import json
@@ -80,7 +82,7 @@ import shutil
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXPORTED = ("plugins", "bundles", "cursor-plugins", "install", ".cursor-plugin")
+EXPORTED = ("plugins", "bundles", "cursor-plugins", "opencode", "install", ".cursor-plugin")
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--source-repo", required=True)
@@ -92,11 +94,12 @@ commit = subprocess.run(["git", "-C", args.source_repo, "rev-parse", args.tag + 
                         capture_output=True, text=True, check=True).stdout.strip()
 with open(os.path.join(args.export, "export-manifest.json")) as f:
     manifest = json.load(f)
-assert manifest["format"] == 2, manifest["format"]
+assert manifest["format"] == 3, manifest["format"]
 assert manifest["source"]["commit"] == commit, (manifest["source"], commit)
 assert manifest["version"] == args.tag[1:], (manifest["version"], args.tag)
 assert manifest["cursor"]["hawkscan"] == "cursor-plugins/hawkscan", manifest["cursor"]
 assert manifest["cursor"]["wingman"] == "bundles/wingman", manifest["cursor"]
+assert manifest["opencode"]["wingman"] == "opencode/wingman", manifest["opencode"]
 
 for name in EXPORTED + ("skills",):
     shutil.rmtree(os.path.join(ROOT, name), ignore_errors=True)
@@ -122,6 +125,12 @@ with open(os.environ["SYNC_RECORD"], "a") as f:
     f.write(json.dumps({"tag": args.tag, "commit": commit, "format": manifest["format"],
                         "version": manifest["version"]}) + "\\n")
 '''
+
+# The marketplace sync before format 3: it reads format 2 only, so it refuses the export.
+FORMAT_2_SYNC = EXPORT_SYNC.replace(
+    'assert manifest["format"] == 3, manifest["format"]',
+    'if manifest["format"] != 2:\n    raise SystemExit("export-manifest.json has an unknown format " + repr(manifest["format"]))',
+)
 
 STAND_IN_TESTS = '''\
 import unittest
@@ -667,8 +676,8 @@ def test_the_rehearsal_summary_runs_after_every_job_and_only_for_a_rehearsal():
 
 # ── The merge-time validate job (release.yml) ────────────────────────────────────────────────────
 
-def test_merge_validate_passes_the_format_2_export_of_the_commit_to_the_sync(workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+def test_merge_validate_passes_the_format_3_export_of_the_commit_to_the_sync(workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     main_before = git(marketplace, "rev-parse", "main")
     steps = job_steps(RELEASE, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
     results = run_steps(steps, workspace, job_env(tmp_path, workspace))
@@ -676,7 +685,7 @@ def test_merge_validate_passes_the_format_2_export_of_the_commit_to_the_sync(wor
     assert [name for name, _ in results] == [name for name, _ in steps], report(results)
     assert all(proc.returncode == 0 for _, proc in results), report(results)
     head = git(workspace, "rev-parse", "HEAD").decode().strip()
-    assert records(tmp_path) == [{"tag": TAG, "commit": head, "format": 2, "version": VERSION}]
+    assert records(tmp_path) == [{"tag": TAG, "commit": head, "format": 3, "version": VERSION}]
     assert git(workspace, "tag", "-l", TAG) == b"", "the dry run left its tag"
     assert git(marketplace, "rev-parse", "main") == main_before, "validate pushed to the marketplace"
 
@@ -693,10 +702,23 @@ def test_merge_validate_stops_the_release_when_the_sync_takes_no_export(workspac
     assert git(workspace, "tag", "-l", TAG) == b"", "the failed dry run left its tag"
 
 
+def test_merge_validate_stops_the_release_when_the_sync_reads_only_format_2(workspace, tmp_path):
+    """The OpenCode plugins need a marketplace sync that takes format 3 (its opencode/): until the
+    marketplace has one, a merge claims no number."""
+    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    steps = job_steps(RELEASE, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
+    results = run_steps(steps, workspace, job_env(tmp_path, workspace))
+
+    failed, proc = results[-1]
+    assert failed == "Dry-run the marketplace sync", report(results)
+    assert "unknown format 3" in proc.stderr, report(results)
+    assert all(p.returncode == 0 for _, p in results[:-1]), report(results)
+
+
 # ── Publish release ──────────────────────────────────────────────────────────────────────────────
 
-def test_publish_validate_passes_the_format_2_export_of_the_tag_commit_to_the_sync(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+def test_publish_validate_passes_the_format_3_export_of_the_tag_commit_to_the_sync(tagged_workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     main_before = git(marketplace, "rev-parse", "main")
     released = advance_main(tagged_workspace)
     steps = job_steps(PUBLISH, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
@@ -704,7 +726,7 @@ def test_publish_validate_passes_the_format_2_export_of_the_tag_commit_to_the_sy
 
     assert [name for name, _ in results] == [name for name, _ in steps], report(results)
     assert all(proc.returncode == 0 for _, proc in results), report(results)
-    assert records(tmp_path) == [{"tag": TAG, "commit": released, "format": 2, "version": VERSION}]
+    assert records(tmp_path) == [{"tag": TAG, "commit": released, "format": 3, "version": VERSION}]
     assert git(tagged_workspace, "rev-parse", "origin/main").decode().strip() != released
     assert git(tagged_workspace, "rev-parse", TAG).decode().strip() == released
     assert git(marketplace, "rev-parse", "main") == main_before, "validate pushed to the marketplace"
@@ -725,7 +747,7 @@ def test_publish_validate_stops_when_the_sync_takes_no_export(tagged_workspace, 
 
 
 def test_update_marketplace_publishes_the_export_of_the_release_tag_once(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     released = advance_main(tagged_workspace)
     first = run_steps(job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace")),
                       tagged_workspace, job_env(tmp_path, tagged_workspace, "run-1", released))
@@ -759,7 +781,7 @@ def test_update_marketplace_publishes_the_export_of_the_release_tag_once(tagged_
 
 
 def test_a_tag_older_than_the_published_pin_publishes_nothing(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC, pin="v9.9.0")
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC, pin="v9.9.0")
     released = advance_main(tagged_workspace)
     main_before = git(marketplace, "rev-parse", "main")
     steps = job_steps(PUBLISH, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
@@ -780,7 +802,7 @@ def test_a_tag_older_than_the_published_pin_publishes_nothing(tagged_workspace, 
 
 
 def test_marketplace_push_race_does_not_roll_back_a_newer_tag(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     released = git(tagged_workspace, "rev-parse", TAG).decode().strip()
     steps = job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace"))
     push_index = next(i for i, (name, _) in enumerate(steps) if name == "Push marketplace sync to main")
@@ -805,7 +827,7 @@ def test_marketplace_push_race_does_not_roll_back_a_newer_tag(tagged_workspace, 
 
 
 def test_a_push_that_loses_a_race_to_an_unrelated_commit_is_rerun_not_rebased(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     released = git(tagged_workspace, "rev-parse", TAG).decode().strip()
     steps = job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace"))
     push_index = next(i for i, (name, _) in enumerate(steps) if name == "Push marketplace sync to main")
@@ -829,7 +851,7 @@ def test_a_push_that_loses_a_race_to_an_unrelated_commit_is_rerun_not_rebased(ta
 
 
 def test_a_rehearsal_runs_the_marketplace_job_up_to_the_push_and_pushes_nothing(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     released = advance_main(tagged_workspace)
     main_before = git(marketplace, "rev-parse", "main")
     steps = job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace"),
@@ -842,7 +864,7 @@ def test_a_rehearsal_runs_the_marketplace_job_up_to_the_push_and_pushes_nothing(
     assert [name for name, _ in results] == names, report(results)
     assert all(proc.returncode == 0 for _, proc in results), report(results)
     assert git(marketplace, "rev-parse", "main") == main_before, "the rehearsal pushed to the marketplace"
-    assert records(tmp_path) == [{"tag": TAG, "commit": released, "format": 2, "version": VERSION}]
+    assert records(tmp_path) == [{"tag": TAG, "commit": released, "format": 3, "version": VERSION}]
     # It got as far as a real run does: the sync commit waits in the new repository, and a dry-run push
     # from there found that marketplace main had not moved.
     waiting = tmp_path / "run-1" / "runner-temp" / "marketplace-push"
@@ -852,7 +874,7 @@ def test_a_rehearsal_runs_the_marketplace_job_up_to_the_push_and_pushes_nothing(
 
 
 def test_a_rehearsal_of_a_tag_the_marketplace_already_has_checks_the_token_and_has_nothing_to_push(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     released = advance_main(tagged_workspace)
     first = run_steps(job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace")),
                       tagged_workspace, job_env(tmp_path, tagged_workspace, "run-1", released))
@@ -869,7 +891,7 @@ def test_a_rehearsal_of_a_tag_the_marketplace_already_has_checks_the_token_and_h
 
 
 def test_a_rehearsal_fails_when_marketplace_main_has_moved_since_the_sync_clone(tagged_workspace, tmp_path):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     released = git(tagged_workspace, "rev-parse", TAG).decode().strip()
     steps = job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace"),
                       rehearsal=True)
@@ -892,7 +914,7 @@ def test_a_rehearsal_fails_when_marketplace_main_has_moved_since_the_sync_clone(
 
 @pytest.mark.parametrize("rehearsal", [False, True])
 def test_hooks_and_config_left_in_the_marketplace_clone_do_not_run_or_redirect_the_push(tagged_workspace, tmp_path, rehearsal):
-    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    marketplace = scratch_marketplace(tmp_path, EXPORT_SYNC)
     released = git(tagged_workspace, "rev-parse", TAG).decode().strip()
     steps = job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace"),
                       rehearsal=rehearsal)

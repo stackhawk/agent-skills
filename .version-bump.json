@@ -120,6 +120,36 @@
       "field": "version",
       "type": "json",
       "stamp_only": true
+    },
+    {
+      "path": "opencode-plugins/hawkscan/package.json",
+      "field": "version",
+      "type": "json"
+    },
+    {
+      "path": "opencode-plugins/hawkscan-ci/package.json",
+      "field": "version",
+      "type": "json"
+    },
+    {
+      "path": "opencode-plugins/stackhawk-api/package.json",
+      "field": "version",
+      "type": "json"
+    },
+    {
+      "path": "opencode-plugins/stackhawk-data-seed/package.json",
+      "field": "version",
+      "type": "json"
+    },
+    {
+      "path": "opencode-plugins/stackhawk-optimize/package.json",
+      "field": "version",
+      "type": "json"
+    },
+    {
+      "path": "opencode-plugins/wingman/package.json",
+      "field": "version",
+      "type": "json"
     }
   ],
   "unversioned": [

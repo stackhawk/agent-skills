@@ -14,7 +14,7 @@ from tests.git_env import git_env
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(REPO_ROOT, "scripts", "ci", "stage-marketplace-sync.sh")
 PATHS = ["plugins/hawkscan/SKILL.md", "bundles/wingman/README.md", "cursor-plugins/hawkscan/.cursor-plugin/plugin.json",
-         "skills/hawkscan/SKILL.md",
+         "opencode/wingman/package.json", "skills/hawkscan/SKILL.md",
          "install/install.sh", "sources.json", ".claude-plugin/marketplace.json",
          ".github/plugin/marketplace.json", ".agents/plugins/marketplace.json",
          ".codex-plugin/marketplace.json", ".cursor-plugin/marketplace.json"]
@@ -58,6 +58,7 @@ def test_a_complete_sync_is_staged(marketplace):
     ("install/install.sh", "install"),
     (".cursor-plugin/marketplace.json", ".cursor-plugin/marketplace.json"),
     ("cursor-plugins/hawkscan/.cursor-plugin/plugin.json", "cursor-plugins"),
+    ("opencode/wingman/package.json", "opencode"),
 ])
 def test_a_sync_that_does_not_write_a_published_path_fails(marketplace, missing, published):
     for rel in PATHS:

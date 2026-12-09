@@ -9,6 +9,11 @@ script makes a scratch git project, copies the packages into its .opencode/plugi
   - the skills that come from those packages are exactly the skills the packages carry
     (skills/<id>/), each listed once.
 
+With --spec NAME=SPEC (repeatable), it installs instead, as a user does: `opencode plugin add
+SPEC` for each, into the scratch config, then starts the server in an empty scratch project and
+checks the same, plus that `opencode plugin list` shows each plugin at a commit and `opencode
+plugin check` reports it current. The expected skills of NAME come from --root.
+
 No model and no credential are needed. The plugin list of a location loads lazily, so the
 first answers can be empty: the script polls. OpenCode 2.x still reads skills from the
 account's own ~/.claude/skills and ~/.agents/skills (it resolves the home from the OS); only
@@ -17,11 +22,13 @@ there shadows one.
 
 Usage:
   opencode-plugin-smoke.py --opencode PATH [--root DIR] [--timeout SECONDS] [NAME ...]
+  opencode-plugin-smoke.py --opencode PATH [--root DIR] --spec NAME=SPEC [--spec NAME=SPEC ...]
 """
 import argparse
 import collections
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -83,8 +90,37 @@ def wait_for_password(server, deadline):
     return None
 
 
-def check_case(opencode, root, names, timeout):
-    """Errors of one case: the packages in names loaded together."""
+def cli(opencode, args, env, project):
+    return subprocess.run([opencode, *args], cwd=project, env=env, capture_output=True, text=True,
+                          timeout=300, check=False)
+
+
+def install(opencode, specs, env, project):
+    """Errors of `opencode plugin add` for each spec."""
+    errors = []
+    for spec in specs:
+        proc = cli(opencode, ["plugin", "add", spec], env, project)
+        if proc.returncode != 0:
+            errors.append(f"opencode plugin add {spec} failed: {(proc.stdout + proc.stderr).strip()[-400:]}")
+    return errors
+
+
+def installed_errors(opencode, plugins, url, env, project):
+    """Each plugin of a git spec is listed at a commit and is current."""
+    errors = []
+    listed = cli(opencode, ["plugin", "list", "--server", url], env, project).stdout
+    checked = cli(opencode, ["plugin", "check", "--server", url], env, project).stdout
+    for plugin in sorted(plugins):
+        if not re.search(rf"^\s*{re.escape(plugin)}\s+[0-9a-f]{{7,40}}\b", listed, re.MULTILINE):
+            errors.append(f"opencode plugin list shows no commit for {plugin}:\n{listed.strip()}")
+        if not re.search(rf"^\s*{re.escape(plugin)}\b.*\(current\)", checked, re.MULTILINE):
+            errors.append(f"opencode plugin check does not report {plugin} current:\n{checked.strip()}")
+    return errors
+
+
+def check_case(opencode, root, names, timeout, specs=()):
+    """Errors of one case: the packages in names loaded together, copied into the project, or
+    installed from specs."""
     errors = []
     label = " + ".join(names)
     expected_plugins = {plugin_id(name) for name in names}
@@ -92,10 +128,18 @@ def check_case(opencode, root, names, timeout):
     with tempfile.TemporaryDirectory(prefix="opencode-smoke-") as scratch:
         project = os.path.join(scratch, "project")
         plugins_dir = os.path.join(project, ".opencode", "plugins")
-        for name in names:
-            shutil.copytree(os.path.join(root, OUTPUT_ROOT, name), os.path.join(plugins_dir, name))
-        subprocess.run(["git", "init", "-q", project], check=True)
         env = isolated_env(scratch)
+        if specs:
+            os.makedirs(project)
+            plugins_dir = scratch
+        else:
+            for name in names:
+                shutil.copytree(os.path.join(root, OUTPUT_ROOT, name), os.path.join(plugins_dir, name))
+        subprocess.run(["git", "init", "-q", project], check=True)
+        if specs:
+            errors = install(opencode, specs, env, project)
+            if errors:
+                return errors
         port = free_port()
         url = f"http://127.0.0.1:{port}"
         server = subprocess.Popen([opencode, "serve", "--hostname", "127.0.0.1", "--port", str(port)],
@@ -133,6 +177,8 @@ def check_case(opencode, root, names, timeout):
                 if skill.get("name") != skill.get("id") or not skill.get("description"):
                     errors.append(f"{label}: skill {skill.get('id')} has name {skill.get('name')!r} and "
                                   f"description {str(skill.get('description'))[:40]!r}")
+            if specs:
+                errors += [f"{label}: {e}" for e in installed_errors(opencode, expected_plugins, url, env, project)]
         finally:
             server.terminate()
             try:
@@ -150,17 +196,27 @@ def main():
     parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                         help="repository root (default: this checkout)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds to wait for each case")
+    parser.add_argument("--spec", action="append", default=[], metavar="NAME=SPEC",
+                        help="install the package NAME with `opencode plugin add SPEC` (repeatable; one case)")
     parser.add_argument("names", nargs="*", help="packages to load alone (default: every package)")
     args = parser.parse_args()
     root = os.path.abspath(args.root)
-    names = args.names or sorted(os.listdir(os.path.join(root, OUTPUT_ROOT)))
-    cases = [(name,) for name in names]
-    if not args.names:
-        cases.append(BUNDLE_CASE)
+    if args.spec and args.names:
+        parser.error("give either --spec or package names")
+    if args.spec:
+        pairs = [spec.split("=", 1) for spec in args.spec]
+        if any(len(pair) != 2 or not all(pair) for pair in pairs):
+            parser.error("--spec takes NAME=SPEC")
+        cases = [(tuple(name for name, _ in pairs), tuple(spec for _, spec in pairs))]
+    else:
+        names = args.names or sorted(os.listdir(os.path.join(root, OUTPUT_ROOT)))
+        cases = [((name,), ()) for name in names]
+        if not args.names:
+            cases.append((BUNDLE_CASE, ()))
     errors = []
-    for case in cases:
-        found = check_case(args.opencode, root, case, args.timeout)
-        print(f"{'FAIL' if found else 'OK'}: {' + '.join(case)}")
+    for case, specs in cases:
+        found = check_case(args.opencode, root, case, args.timeout, specs)
+        print(f"{'FAIL' if found else 'OK'}: {' + '.join(case)}{' (installed)' if specs else ''}")
         errors += found
     for error in errors:
         print(f"ERROR: {error}", file=sys.stderr)
