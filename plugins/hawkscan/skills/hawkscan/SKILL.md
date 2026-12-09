@@ -139,10 +139,10 @@ non-destructive (a named trial policy referenced via `app.scanPolicy.name`; the 
 are untouched) and stays re-runnable via `/optimize`. Skipping it leaves the agent hand-building
 a policy, which silently hits the traps in [`references/scan-policy.md`](references/scan-policy.md)
 (dropped `STRENGTH_LOW`/`THRESHOLD_LOW`, lost passive rules) — read that file before any policy edit.
-→ **Fallback** (no policy permissions): if optimize's `hawk op policy create --dry-run` reports
-a missing `ORG_POLICY_MANAGEMENT` / `WRITE_POLICY` / feature flag, it degrades to recommend-only.
-Then detect codebase evidence (package.json, pom.xml, go.mod, requirements.txt, Gemfile, *.csproj)
-and, if found, disable all then enable only detected flags via `hawk op app tech-flags`; if none, skip.
+→ **Fallback** (no `WRITE_POLICY`, e.g. a Member): `--dry-run` never detects it (no API call). A real `policy create`
+failing with `Access denied` / an unauthorized-feature error means recommend-only: no retry, no other policy route. Then,
+on codebase evidence (package.json, pom.xml, go.mod, requirements.txt, Gemfile, *.csproj), disable all then enable only
+detected flags via `hawk op app tech-flags`; if none, skip. Member ladder + admin hand-off: [`references/scan-policy.md`](references/scan-policy.md#no-write_policy-member--view-only)
 → Fallback detection heuristics + flag names: [`references/tech-flags.md`](references/tech-flags.md)
 
 ---
@@ -459,12 +459,12 @@ Always append `[triaged by ${HAWK_AGENT:-agent}]` to every note for platform aud
 **Rules:**
 - ✅ Mark `FALSE_POSITIVE` autonomously with a clear reason note
 - ❌ **Never mark `RISK_ACCEPTED` or `ASSIGNED`** — human decisions only
-- ❌ Do NOT suppress findings in the codebase to hide scanner results
+- ❌ Do NOT suppress findings in the codebase, or exclude a plugin (`excludePluginIds`) / switch `app.scanPolicy`, to hide scanner results
 - ⚠️ If `scan triage` is denied (no `WRITE_TRIAGE`): fall back to `hawk op finding note`; tell the user a `WRITE_TRIAGE` holder must apply the status
 
 After triage: "Marked [N] findings as false positive. Routing [M] remaining NEW findings to fix loop. Platform: https://app.stackhawk.com/scans/<scanId>"
 
-→ Config-based suppression patterns (`excludePaths`, `excludePlugins`) and `WRITE_TRIAGE` fallback:
+→ Config-based suppression patterns (`excludePaths`, `excludePluginIds`) and `WRITE_TRIAGE` fallback:
   [`references/false-positives.md`](references/false-positives.md)
 
 ---

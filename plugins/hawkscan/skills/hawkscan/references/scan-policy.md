@@ -10,6 +10,7 @@ canonical in `hawk config show app.scanPolicy --text`; the optimize skill owns p
 - [Follow-up full scans: prune, do not crank](#follow-up-full-scans-prune-do-not-crank)
 - [Attaching a named org policy](#attaching-a-named-org-policy)
 - [Hand-built policy traps](#hand-built-policy-traps)
+- [No WRITE_POLICY (Member / View Only)](#no-write_policy-member--view-only)
 
 ---
 
@@ -81,3 +82,42 @@ Before `hawk op policy create`, diff the JSON you are about to submit against th
 (`hawk op policy get --name <PRESET> --format json`): same plugin count, the same set of
 `PASSIVE`-tagged entries as the preset dump, no `STRENGTH_LOW`/`THRESHOLD_LOW`. Check *before* creating — on current hawk,
 `policy get` reads presets reliably but may not read back an org policy.
+
+## No WRITE_POLICY (Member / View Only)
+
+Only Owner, Admin, and Team Admin hold `WRITE_POLICY`. A Member or View Only user cannot create,
+edit, assign, or delete a scan policy. The platform refuses with a bare 401, and hawk prints
+`Access denied ... may require a feature flag ... or elevated privileges`: read that as a
+permission refusal. `hawk op policy create --dry-run` never detects it, because it returns before
+any API call. No `hawk op` command reports permissions yet (a future `hawk op whoami` will), so
+the check is reactive: the first real `policy create` that fails that way means "no
+`WRITE_POLICY`". Do not retry, and do not improvise another route to a policy change. Work down
+this ladder instead:
+
+1. **Tech flags.** `hawk op app tech-flags` needs only `WRITE_APPLICATION`, which Members hold
+   (View Only does not). Use the SKILL.md Phase 0c fallback detection.
+2. **`app.excludePaths`** for a noisy route with no security value (health, docs, static assets).
+3. **`hawk.scan.maxRuleDurationMinutes`** only for one rule that is provably stuck; never to fit
+   the heap or to shorten the scan, because a short cap truncates the injection rules.
+4. **An existing org policy plus `excludePluginIds`**, only for a plugin that is slow or noisy
+   **and finds nothing**. Confirm the exact name with `hawk op policy list --format json` first:
+   a wrong name fails the whole scan (`Invalid Policy Error`). Then:
+
+   ```yaml
+   app:
+     scanPolicy:
+       name: <EXISTING_POLICY_NAME>
+       excludePluginIds: ["<PLUGIN_ID>"]
+   ```
+
+   Disclose it in the summary: the policy name, each excluded plugin id, and why. **Never** use
+   it to clear an open finding. The scanner applies these toggles locally with no permission
+   check, so nothing else stops that misuse: dropping a plugin that reported a finding hides the
+   finding, it does not fix it. An open finding goes to the fix loop, to triage, to a note, or to
+   a person who can accept the risk.
+5. **Hand off to an admin.** Give the user a ready-to-paste request for an Owner, Admin, or Team
+   Admin with three parts:
+   - the proposed policy JSON, saved to a file (optimize's recommend-only output);
+   - the exact command: `hawk op policy create --file <path-to-policy.json> --name <POLICY_NAME>`;
+   - the one-line `stackhawk.yml` change to make once it exists:
+     `app.scanPolicy.name: <POLICY_NAME>`.
