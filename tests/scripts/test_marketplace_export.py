@@ -130,13 +130,11 @@ def source_repo(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def release_tree(source_repo, tmp_path_factory):
-    """The commit as the release validates it: stamped, with the wingman bundle and the OpenCode
-    plugins regenerated."""
+    """The commit as the release validates it: stamped, with the wingman bundle regenerated."""
     tree = tmp_path_factory.mktemp("release")
     archive = git(source_repo, "archive", "--format=tar", "HEAD")
     subprocess.run(["tar", "-x", "-C", str(tree)], input=archive, check=True)
-    for command in (["bash", "scripts/bump-version.sh", VERSION], ["bash", "scripts/generate-wingman-skills.sh"],
-                    [sys.executable, "scripts/generate-opencode-plugins.py"]):
+    for command in (["bash", "scripts/bump-version.sh", VERSION], ["bash", "scripts/generate-wingman-skills.sh"]):
         subprocess.run(command, cwd=tree, check=True, capture_output=True)
     return tree
 
@@ -274,15 +272,6 @@ def test_the_claude_hawkscan_carries_no_cursor_file_and_registers_only_silent_ho
     assert {h.event for h in plugin.hooks} == {"sessionStart", "postToolUse", "stop"}
     assert [h for h in plugin.hooks if LAYOUT.hook_acts(layout, plugin, h)] == []
     assert layout.errors == []
-
-
-def test_the_opencode_plugins_are_the_release_tree_packages(exported, release_tree, claude_catalog):
-    """opencode/<name> is opencode-plugins/<name> of the stamped tree, for every catalog plugin."""
-    assert sorted(os.listdir(exported / "opencode")) == sorted(claude_catalog)
-    for name in claude_catalog:
-        assert files_under(exported / "opencode" / name) == files_under(release_tree / "opencode-plugins" / name), name
-        with open(exported / "opencode" / name / "package.json") as f:
-            assert json.load(f)["version"] == VERSION
 
 
 def test_installers_and_the_legacy_rule_list_are_exported(exported, release_tree):
@@ -586,40 +575,12 @@ def test_the_installers_run_against_the_tree(exported):
 def test_a_snapshot_the_installers_cannot_use_fails_only_when_they_run(scratch):
     """A curated catalog without hawkscan-ci passes the layout, but install.sh needs that skill."""
     shutil.rmtree(scratch / "plugins" / "hawkscan-ci")
-    shutil.rmtree(scratch / "opencode" / "hawkscan-ci")
     path = scratch / ".cursor-plugin" / "marketplace.json"
     catalog = json.loads(path.read_text())
     catalog["plugins"] = [e for e in catalog["plugins"] if e["name"] != "hawkscan-ci"]
     path.write_text(json.dumps(catalog))
     assert errors_of(scratch) == []
     assert_error(errors_of(scratch, run_installers=True), "install/install.sh", "hawkscan-ci")
-
-
-def test_an_export_without_opencode_plugins_fails_the_layout_check(scratch):
-    shutil.rmtree(scratch / "opencode")
-    assert_error(errors_of(scratch), "missing opencode/")
-
-
-def test_an_opencode_plugin_of_another_version_fails_the_layout_check(scratch):
-    path = scratch / "opencode" / "stackhawk-api" / "package.json"
-    package = json.loads(path.read_text())
-    package["version"] = "1.0.0"
-    path.write_text(json.dumps(package))
-    assert_error(errors_of(scratch), "opencode/stackhawk-api/package.json", "version '1.0.0'")
-
-
-def test_an_opencode_skill_copy_with_another_name_fails_the_layout_check(scratch):
-    skill = scratch / "opencode" / "stackhawk-api" / "skills" / "stackhawk-api" / "SKILL.md"
-    skill.write_text(skill.read_text().replace("name: stackhawk-api", "name: api", 1))
-    assert_error(errors_of(scratch), "frontmatter name 'api'", "'stackhawk-api'")
-
-
-def test_an_opencode_package_whose_files_leave_out_its_skills_fails_the_layout_check(scratch):
-    path = scratch / "opencode" / "wingman" / "package.json"
-    package = json.loads(path.read_text())
-    package["files"] = [f for f in package["files"] if f != "skills"]
-    path.write_text(json.dumps(package))
-    assert_error(errors_of(scratch), "opencode/wingman/package.json", "files leave out skills/")
 
 
 def test_the_check_command_line_reports_and_fails(scratch):
@@ -716,11 +677,10 @@ def test_export_refuses_an_unexpected_file_in_a_cursor_only_folder(source_repo, 
 
 def test_manifest_maps_each_plugin_to_its_cursor_folder(exported):
     """Format 2: the Cursor parts of hawkscan left plugins/hawkscan. A sync that reads format 1
-    refuses the export rather than publish a hawkscan without them. Format 3 adds opencode/:
-    a sync that reads format 2 refuses it rather than publish no OpenCode plugins."""
+    refuses the export rather than publish a hawkscan without them."""
     with open(exported / "export-manifest.json") as f:
         manifest = json.load(f)
-    assert manifest["format"] == 3
+    assert manifest["format"] == 2
     assert manifest["bundles"] == {"wingman": "plugins/wingman"}
     assert manifest["cursor"] == {
         "hawkscan": CURSOR_HAWKSCAN, "stackhawk-api": "plugins/stackhawk-api", "hawkscan-ci": "plugins/hawkscan-ci",
@@ -729,9 +689,6 @@ def test_manifest_maps_each_plugin_to_its_cursor_folder(exported):
     assert "cursor_folders" not in manifest
     published = {i["path"].split("/")[1] for i in manifest["files"] if i["path"].startswith("cursor-plugins/")}
     assert published == {"hawkscan"}
-    assert manifest["opencode"] == {name: f"opencode/{name}" for name in manifest["plugins"]}
-    packaged = {i["path"].split("/")[1] for i in manifest["files"] if i["path"].startswith("opencode/")}
-    assert packaged == set(manifest["plugins"])
 
 
 # ─── Verify an export ───

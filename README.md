@@ -153,28 +153,35 @@ on every platform, so it is deferred to a separate major release.
 
 #### OpenCode
 
-Requires OpenCode 2.x (`opencode --version`). Each plugin installs from its folder of the marketplace:
-
-```bash
-opencode plugin add 'github:stackhawk/agent-skills-marketplace#main::path:opencode/wingman'
-```
-
-`wingman` is the umbrella: it carries `hawkscan`, `stackhawk-api`, `stackhawk-data-seed` and `stackhawk-optimize`. To install plugins individually instead, use the same spec with `::path:opencode/<name>`, where `<name>` is `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed` or `stackhawk-optimize` (`hawkscan-ci` is not in wingman; add it next to it if you want it).
-
-- **Verify:** `opencode plugin list` shows each plugin at a marketplace commit. Then ask "What StackHawk skills do you have?".
-- **Update:** OpenCode checks a `#main` spec at startup and every 24 hours; `opencode plugin check` and `opencode plugin update` do it now. To stay on one release, pin a marketplace commit instead of `main` (`#<commit-sha>::path:opencode/wingman`); remove a plugin with `opencode plugin remove <spec>`.
-- **Per project:** `opencode plugin add` writes your global config. To share the install with a team, list the spec in the project's `opencode.json`: `{"plugins": ["github:stackhawk/agent-skills-marketplace#main::path:opencode/wingman"]}`.
-- **Policies:** where a `plugin.use` policy has `deny` rules, allow `github:stackhawk/agent-skills-marketplace`.
-- **Copies shadow the plugin:** OpenCode reads skill copies in `.agents/skills/`, `.opencode/skills/` and `~/.config/opencode/skills/` (for example from `npx skills add`) before the plugin's. Remove those StackHawk copies when you install the plugin.
-
-The hawkscan and wingman plugins also add the hawkscan session context and, after a commit, a prompt to scan it. When the agent finishes with code changed and no scan, the OpenCode TUI shows a warning toast; it never starts a turn on its own, and `opencode run` and the desktop app show no reminder.
-
-To try the development build instead, copy its skills (`-L` dereferences the repo's internal skill symlinks so the copies work standalone):
+For the released skills, use the [skills CLI](#skills-cli-npx), which supports OpenCode. To
+copy the development build instead: skills are auto-discovered from `.opencode/skills/`.
+Clone and copy (`-L` dereferences the repo's internal skill symlinks so the copies work
+standalone):
 
 ```bash
 git clone https://github.com/stackhawk/agent-skills.git
 mkdir -p .opencode/skills
 cp -rL agent-skills/.opencode/skills/* .opencode/skills/
+
+# Global install (all projects):
+mkdir -p ~/.config/opencode/skills
+cp -rL agent-skills/.opencode/skills/* ~/.config/opencode/skills/
+```
+
+Installs `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed`, and `stackhawk-optimize`.
+
+**OpenCode plugins (in development).** This repository also builds one OpenCode 2.x plugin per
+StackHawk plugin, plus the `wingman` bundle, in `opencode-plugins/<name>/`. They register the skills;
+`hawkscan` and `wingman` also add the hawkscan session context, a prompt to scan after a commit,
+and a TUI warning toast when the agent finishes with code changed and no scan (display-only; it
+never starts a turn, and `opencode run` and the desktop app show no reminder). They are not
+published to the marketplace yet; that ships in a later change. To try one, copy its package into
+a project's `.opencode/plugins/` (remove StackHawk skill copies in `.opencode/skills/` and
+`.agents/skills/` first, so they do not shadow the plugin's):
+
+```bash
+mkdir -p .opencode/plugins
+cp -R agent-skills/opencode-plugins/wingman .opencode/plugins/
 ```
 
 #### Cursor
@@ -331,7 +338,7 @@ opencode-plugins/<name>/         OpenCode plugin of each catalog plugin, with co
 skills/                          Symlinks for Gemini/Copilot discovery
 scripts/generate-cursor-adapter.py  Builds the Cursor plugin manifests and cursor-plugins/
 scripts/generate-opencode-plugins.py  Builds opencode-plugins/ (--check reports drift)
-scripts/opencode-plugin-smoke.py    Loads or installs the OpenCode plugins in a real OpenCode server
+scripts/opencode-plugin-smoke.py    Loads (or installs with --spec) the OpenCode plugins in a real OpenCode server
 scripts/measure-cursor-context.py   Measures the Cursor context load of an install
 scripts/install.sh               Installer for Cursor and Copilot (macOS/Linux)
 scripts/install.ps1              Installer for Cursor and Copilot (Windows)
@@ -342,7 +349,7 @@ scripts/check-marketplace-layout.py  Checks that payload and the synced marketpl
 scripts/cursor-hook-probe.py       Runs one plugin hook as Cursor runs it (used by the layout check)
 ```
 
-Released plugins and skills are published through [stackhawk/agent-skills-marketplace](https://github.com/stackhawk/agent-skills-marketplace). The release exports the payload of its tag (Claude plugin snapshots, the wingman bundle, the Cursor-only hawkscan, the OpenCode plugins, the Cursor catalog and installers), and the marketplace sync script publishes it, generates platform catalogs, and vendors standalone skills for `npx skills add`. Every merge to `main` validates the sync; `publish-release.yml`, started by hand with a tag, pushes it to marketplace `main`.
+Released plugins and skills are published through [stackhawk/agent-skills-marketplace](https://github.com/stackhawk/agent-skills-marketplace). The release exports the payload of its tag (Claude plugin snapshots, the wingman bundle, the Cursor-only hawkscan, the Cursor catalog and installers), and the marketplace sync script publishes it, generates platform catalogs, and vendors standalone skills for `npx skills add`. Every merge to `main` validates the sync; `publish-release.yml`, started by hand with a tag, pushes it to marketplace `main`.
 
 ### Platform Support
 
@@ -353,7 +360,7 @@ Released plugins and skills are published through [stackhawk/agent-skills-market
 | Codex | `/plugin install` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | Gemini CLI | `gemini extensions install` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | GitHub Copilot | `copilot plugin install wingman@stackhawk` (or per-plugin) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
-| OpenCode | `opencode plugin add 'github:stackhawk/agent-skills-marketplace#main::path:opencode/wingman'` (or per-plugin) | hawkscan, stackhawk-api, stackhawk-data-seed, stackhawk-optimize (+ hawkscan-ci via per-plugin install) |
+| OpenCode | Copy to `.opencode/skills/` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 | Cursor | `agent-skills-marketplace/install/install.sh --platform cursor --target ~` | hawkscan, stackhawk-api, hawkscan-ci, stackhawk-data-seed, stackhawk-optimize |
 
 ---

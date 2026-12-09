@@ -53,6 +53,17 @@ describe("hawkscan hooks", () => {
     assert.ok(hooks.takeInstruction("ses_a"))
   })
 
+  it("resolve a relative workdir against the project folder", async () => {
+    const project = makeRepo()
+    const app = join(project, "app")
+    write(app, "README.md", "app\n")
+    const { hooks } = setup(project)
+    await hooks.beforeShell(shell("c9", "git commit -m app", "app"))
+    const sha = commitFile(project, "app/app.py", "app")
+    const text = await hooks.afterShell(shell("c9", "git commit -m app", "app"))
+    assert.ok(text?.includes(sha))
+  })
+
   it("put nothing for a shell call that commits nothing", async () => {
     const repo = makeRepo()
     const { hooks } = setup(repo)

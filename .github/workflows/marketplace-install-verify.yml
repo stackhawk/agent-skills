@@ -372,8 +372,9 @@ jobs:
   # `opencode plugin add '<repo>#main::path:opencode/<name>'`. No catalog is involved.
   #   local:  a bare git repository whose opencode/ holds this checkout's opencode-plugins/,
   #           as the marketplace sync publishes them, then `plugin add git+file://…`.
-  #   remote: `plugin add github:<marketplace_repo>#main::path:opencode/<name>`, the literal
-  #           user command.
+  #   remote: `plugin add github:<marketplace_repo>#main::path:opencode/<name>`, the user
+  #           command once the marketplace publishes opencode/ (a later change; until then
+  #           remote mode fails here by design).
   # scripts/opencode-plugin-smoke.py --spec installs wingman and hawkscan into scratch HOME and
   # XDG folders and checks each plugin is active, listed at a commit and current, and that
   # the four wingman skills and hawkscan's are each listed once. No model is used.

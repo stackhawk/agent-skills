@@ -112,7 +112,7 @@ export async function commitToScan(git: Git, before: readonly RepoSnapshot[], wo
 
 export function postCommitInstruction(commit: Commit): string {
   return `<hawkscan-post-commit>
-Code committed at ${commit.shortSha} (${commit.sha}). Invoke hawkscan:hawkscan to scan this commit. The scan results will be associated with commit ${commit.shortSha}.
+Code committed at ${commit.shortSha} (${commit.sha}). Invoke hawkscan to scan this commit. The scan results will be associated with commit ${commit.shortSha}.
 
 If the application is running and HAWK_API_KEY is set, run the scan now. Fix all findings, commit fixes, then rescan to verify.
 </hawkscan-post-commit>`

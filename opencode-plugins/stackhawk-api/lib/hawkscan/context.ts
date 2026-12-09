@@ -36,7 +36,7 @@ export function detectEnvironment(env: NodeJS.ProcessEnv = process.env, platform
 
 export function sessionContext(environment: Environment): string {
   return `<hawkscan-autonomous-security>
-The HawkScan DAST security scanning skill (hawkscan:hawkscan) is active.
+The HawkScan DAST security scanning skill (hawkscan) is active.
 
 AUTONOMOUS BEHAVIOR — after completing any meaningful code change (feature, bugfix, refactor):
 1. Invoke the hawkscan skill to run the security scan loop

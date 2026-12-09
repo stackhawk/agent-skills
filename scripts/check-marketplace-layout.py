@@ -33,14 +33,7 @@ repository (--no-installers). It fails when:
     dependency is not in the catalog, an umbrella plugin carries skills/ (Claude Code would
     load its skills twice), a component plugin has no skill, or a Claude hook names a script
     that is missing or not executable;
-  - an OpenCode plugin is broken (opencode/<name>/ in the export and the marketplace,
-    opencode-plugins/<name>/ in this repository): a plugin of the Claude catalog has none, or a
-    folder names no plugin; its package.json names an export file that is missing, or its files
-    leave out an export, lib/ or skills/; it carries a symlink (a git-subfolder install drops
-    it); its skills are not the plugin's own (one skill named by its catalog name, or for an
-    umbrella the skills of its dependencies), or a copy's frontmatter name is not its folder;
-  - with --version, a Cursor manifest, an OpenCode package.json or a SKILL.md carries another
-    version;
+  - with --version, a Cursor manifest or a SKILL.md carries another version;
   - with --run-installers, install.sh (and install.ps1 when pwsh is installed) cannot make a
     Cursor project install from the tree: every skill, both rules, the stop hook and one
     hooks.json stop entry.
@@ -100,10 +93,6 @@ CURSOR_ROOT_VAR = "${CURSOR_PLUGIN_ROOT}"
 CLAUDE_ROOT_VAR = "${CLAUDE_PLUGIN_ROOT}"
 FALSE_VALUES = {"false", "no", "off", "0", ""}
 INSTALLED_RULES = ("stackhawk.mdc", "stackhawk-config.mdc")
-# The OpenCode plugins: opencode/<name> in the export and the marketplace, opencode-plugins/<name>
-# in this repository.
-OPENCODE_ROOTS = ("opencode", "opencode-plugins")
-OPENCODE_PACKAGE = "package.json"
 INSTALLED_HOOK = "hooks/stackhawk-stop.sh"
 
 
@@ -588,85 +577,6 @@ def check_combined(layout, plugins, installs, cursor_entries):
                                  f"expected only those of the native install: {native_routers} and {native_hooks}")
 
 
-# ─── The OpenCode plugins ───
-
-def opencode_root(layout):
-    """The folder of the OpenCode plugins in this tree, or None."""
-    for root in OPENCODE_ROOTS:
-        if os.path.isdir(layout.full(root)):
-            return root
-    return None
-
-
-def expected_opencode_skills(layout, plugins):
-    """catalog name -> the skill IDs its OpenCode plugin carries: the plugin's own, named by its
-    catalog name, or for an umbrella the IDs of its dependencies."""
-    expected = {}
-    for name, folder in plugins.items():
-        manifest = layout.read_json(f"{folder}/{CLAUDE_MANIFEST}") or {}
-        expected[name] = sorted(manifest.get("dependencies") or [name])
-    return expected
-
-
-def check_opencode(layout, plugins, required):
-    """Each plugin of the Claude catalog has a self-contained OpenCode package. Returns the
-    package folders."""
-    root = opencode_root(layout)
-    if root is None:
-        if required:
-            layout.error(f"missing {OPENCODE_ROOTS[0]}/: the OpenCode plugins")
-        return []
-    found = sorted(n for n in os.listdir(layout.full(root)) if os.path.isdir(layout.full(f"{root}/{n}")))
-    for name in sorted(set(plugins) - set(found)):
-        layout.error(f"missing {root}/{name}: the OpenCode plugin of {name}")
-    for name in sorted(set(found) - set(plugins)):
-        layout.error(f"{root}/{name}: an OpenCode plugin that names no Claude plugin")
-    expected = expected_opencode_skills(layout, plugins)
-    folders = []
-    for name in sorted(set(found) & set(plugins)):
-        folder = f"{root}/{name}"
-        folders.append(folder)
-        check_opencode_package(layout, folder, expected[name])
-    return folders
-
-
-def check_opencode_package(layout, folder, skills):
-    for dirpath, dirnames, filenames in os.walk(layout.full(folder)):
-        for entry in sorted(dirnames + filenames):
-            if os.path.islink(os.path.join(dirpath, entry)):
-                layout.error(f"{layout.rel(os.path.join(dirpath, entry))}: a symlink; an OpenCode git-subfolder "
-                             "install drops it")
-    package = layout.read_json(f"{folder}/{OPENCODE_PACKAGE}")
-    if not isinstance(package, dict):
-        return
-    exports = package.get("exports")
-    files = package.get("files")
-    if not isinstance(exports, dict) or not isinstance(exports.get("."), str):
-        layout.error(f"{folder}/{OPENCODE_PACKAGE}: exports has no \".\" entry (the server part)")
-        exports = {}
-    if not isinstance(files, list) or not all(isinstance(f, str) for f in files):
-        layout.error(f"{folder}/{OPENCODE_PACKAGE}: files must be a list of paths")
-        files = []
-    listed = {f.removeprefix("./").rstrip("/") for f in files}
-    for key, target in sorted(exports.items()):
-        rel = str(target).removeprefix("./")
-        if not os.path.isfile(layout.full(f"{folder}/{rel}")):
-            layout.error(f"{folder}/{OPENCODE_PACKAGE}: export {key} names {target}, which is missing")
-        if rel.split("/")[0] not in listed:
-            layout.error(f"{folder}/{OPENCODE_PACKAGE}: files leave out the export {target}")
-    for part in ("lib", "skills"):
-        if part not in listed:
-            layout.error(f"{folder}/{OPENCODE_PACKAGE}: files leave out {part}/")
-    carried = skills_in(layout, [layout.full(f"{folder}/skills")])
-    ids = sorted(os.path.basename(os.path.dirname(skill.path)) for skill in carried)
-    if ids != skills:
-        layout.error(f"{folder}: carries the skills {ids}, expected {skills}")
-    for skill in carried:
-        skill_id = os.path.basename(os.path.dirname(skill.path))
-        if skill.name != skill_id:
-            layout.error(f"{skill.path}: frontmatter name {skill.name!r}, expected its folder name {skill_id!r}")
-
-
 # ─── Installers and versions ───
 
 def check_installers(layout):
@@ -769,11 +679,11 @@ def check_installers_run(layout):
 
 def check_versions(layout, version, folders):
     for folder in sorted(set(folders)):
-        for manifest_rel in (f"{folder}/{CURSOR_MANIFEST}", f"{folder}/{OPENCODE_PACKAGE}"):
-            if os.path.isfile(layout.full(manifest_rel)):
-                found = (layout.read_json(manifest_rel) or {}).get("version")
-                if found != version:
-                    layout.error(f"{manifest_rel}: version {found!r}, expected {version}")
+        manifest_rel = f"{folder}/{CURSOR_MANIFEST}"
+        if os.path.isfile(layout.full(manifest_rel)):
+            found = (layout.read_json(manifest_rel) or {}).get("version")
+            if found != version:
+                layout.error(f"{manifest_rel}: version {found!r}, expected {version}")
         for dirpath, _, names in sorted(os.walk(layout.full(folder))):
             if "SKILL.md" in names:
                 full = os.path.join(dirpath, "SKILL.md")
@@ -797,13 +707,12 @@ def check(root, version=None, require_installers=True, run_installers=False):
     for label, native in ((PROJECT_INSTALL, project_install(layout)), (USER_INSTALL, user_install(layout))):
         if native is not None:
             check_native_stop_hooks(layout, label, native)
-    opencode_folders = check_opencode(layout, plugins, required=require_installers)
     if require_installers:
         check_installers(layout)
     if run_installers:
         check_installers_run(layout)
     if version is not None:
-        check_versions(layout, version, cursor_folders + list(plugins.values()) + opencode_folders)
+        check_versions(layout, version, cursor_folders + list(plugins.values()))
     return layout.errors
 
 

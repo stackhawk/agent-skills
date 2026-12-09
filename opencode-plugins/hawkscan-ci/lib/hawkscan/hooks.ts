@@ -14,6 +14,7 @@
 // One plugin per project folder runs them: the wingman bundle and hawkscan can both be
 // installed, and the first to claim "<directory>::hawkscan-hooks" does it. Every hook is
 // best-effort and never throws into OpenCode.
+import { resolve } from "node:path"
 import type { Plugin } from "@opencode/plugin"
 import { claim, release } from "../claims.ts"
 import { nodeGit, type Git } from "../git.ts"
@@ -82,7 +83,8 @@ export function createHawkscanHooks(deps: HookDeps) {
     async beforeShell(call: ToolCall): Promise<void> {
       const command = stringField(call.input, "command")
       if (command === undefined) return
-      const workdir = stringField(call.input, "workdir") || deps.directory
+      // A relative workdir is relative to the project, not to the OpenCode process's folder.
+      const workdir = resolve(deps.directory, stringField(call.input, "workdir") || ".")
       shellCalls.set(call.id, { repos: await snapshot(deps.git, commandFolders(command, workdir)), workdir })
     },
 

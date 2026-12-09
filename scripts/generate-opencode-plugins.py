@@ -20,7 +20,9 @@ folder with copies of its skills. This script writes one per plugin of
                                          skills of its dependencies for an umbrella (wingman).
                                          <id> is the catalog name of the plugin that owns the
                                          skill, and the copy's frontmatter name is <id> too, as
-                                         in .opencode/skills/ and the marketplace skills/
+                                         in the marketplace skills/ (the source skills of
+                                         stackhawk-api and stackhawk-optimize are named api
+                                         and optimize)
   opencode-plugins/<name>/README.md
 
 The hand-written sources are opencode-src/lib/, opencode-src/plugins/ and opencode-src/tui/

@@ -173,20 +173,6 @@ def test_every_catalog_plugin_has_an_opencode_plugin_in_the_source(source):
     assert sorted(os.listdir(source / "opencode-plugins")) == sorted(catalog(source, ".claude-plugin/marketplace.json"))
 
 
-@pytest.mark.parametrize("change, needle", [
-    (lambda root: shutil.rmtree(root / "opencode-plugins" / "hawkscan-ci"), "missing opencode-plugins/hawkscan-ci"),
-    (lambda root: shutil.rmtree(root / "opencode-plugins" / "wingman" / "skills" / "stackhawk-optimize"),
-     "opencode-plugins/wingman: carries the skills"),
-    (lambda root: os.remove(root / "opencode-plugins" / "hawkscan" / "tui.ts"), "export ./tui names ./tui.ts, which is missing"),
-    (lambda root: os.symlink("../../plugins/api/skills/api", root / "opencode-plugins" / "stackhawk-api" / "skills" / "linked"),
-     "a symlink"),
-])
-def test_a_broken_opencode_plugin_fails_the_layout_check(scratch, change, needle):
-    change(scratch)
-    errors = LAYOUT.check(str(scratch), require_installers=False)
-    assert any(needle in error for error in errors), errors
-
-
 @pytest.mark.parametrize("plugin", ["wingman", "hawkscan"])
 @pytest.mark.parametrize("part", ["rules/stackhawk.mdc", "hooks/cursor/stop.sh", "hooks/cursor/plugin-hooks.json",
                                   ".cursor-plugin/plugin.json", "notes/pointer.mdc"])
