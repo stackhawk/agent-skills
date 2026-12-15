@@ -58,7 +58,8 @@ for entry in manifest["files"]:
 # in plugins/wingman/copilot-skills/ and the skill copies of the Cursor-only plugins in
 # cursor-plugins/*/skills/ (wingman and hawkscan).
 listed = {e["path"] for e in manifest["files"]}
-copies = glob.glob("plugins/wingman/copilot-skills/*/SKILL.md") + glob.glob("cursor-plugins/*/skills/*/SKILL.md")
+copies = glob.glob("plugins/wingman/copilot-skills/*/SKILL.md") + glob.glob("cursor-plugins/*/skills/*/SKILL.md") \
+    + glob.glob("opencode-plugins/*/skills/*/SKILL.md")
 for path in sorted(glob.glob("plugins/*/skills/*/SKILL.md") + copies):
     if path not in listed:
         check(path, frontmatter_version(path))

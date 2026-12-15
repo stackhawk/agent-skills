@@ -1,0 +1,21 @@
+{
+  "name": "@stackhawk/opencode-src",
+  "private": true,
+  "description": "Sources of the StackHawk OpenCode plugins. Development only: scripts/generate-opencode-plugins.py builds the packages in opencode-plugins/, which carry no dependencies (OpenCode provides @opencode/plugin).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=23.6"
+  },
+  "peerDependencies": {
+    "effect": "^4"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.5.0",
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -34,10 +34,11 @@ from this repository:
 
 It reads the commit with git archive (LF line endings, whatever the checkout's settings),
 never the working tree. It refuses a commit whose generated files (the wingman skill copies,
-the Cursor adapter) differ from what its sources give, because a direct install from the
-source reads them as committed. Like the release validate job, it then stamps the version with
-scripts/bump-version.sh, regenerates the wingman bundle and checks the versions, the bundle
-and the Cursor adapter. Then it checks the payload with scripts/check-marketplace-layout.py,
+the Cursor adapter, the OpenCode plugins) differ from what its sources give, because a direct
+install from the source reads them as committed. Like the release validate job, it then stamps
+the version with scripts/bump-version.sh, regenerates the wingman bundle and the OpenCode
+plugins, and checks the versions, the bundle and the Cursor adapter. The OpenCode plugins are
+not part of the payload yet. Then it checks the payload with scripts/check-marketplace-layout.py,
 runs the installers against it, and moves it to the destination only when every check
 passes. The same commit and version always give the same bytes and modes.
 
@@ -109,12 +110,16 @@ CURSOR_MANIFEST = ".cursor-plugin/plugin.json"
 GENERATOR_STEPS = (
     ["bash", "scripts/generate-wingman-skills.sh"],
     [sys.executable, "scripts/generate-cursor-adapter.py"],
+    [sys.executable, "scripts/generate-opencode-plugins.py"],
 )
 
 # The release validate steps, run in the extracted commit after the stamp.
 STAMP_STEPS = (
     ["bash", "scripts/bump-version.sh", "{version}"],
     ["bash", "scripts/generate-wingman-skills.sh"],
+    # The OpenCode package.json files are stamped and their skill copies must follow, or
+    # check-version.sh fails on them.
+    [sys.executable, "scripts/generate-opencode-plugins.py"],
     ["bash", "scripts/check-version.sh", "{version}"],
     ["bash", "scripts/test-wingman-skills.sh"],
     [sys.executable, "scripts/generate-cursor-adapter.py", "--check"],
@@ -230,8 +235,9 @@ def preflight(tree):
     if changed:
         raise ExportError("the generated files of the commit differ from what its sources give: "
                           f"{', '.join(changed[:8])}{' ...' if len(changed) > 8 else ''}. Run "
-                          "'bash scripts/generate-wingman-skills.sh' and "
-                          "'python3 scripts/generate-cursor-adapter.py', then commit the result")
+                          "'bash scripts/generate-wingman-skills.sh', "
+                          "'python3 scripts/generate-cursor-adapter.py' and "
+                          "'python3 scripts/generate-opencode-plugins.py', then commit the result")
 
 
 def stamp(tree, version):

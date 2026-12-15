@@ -14,6 +14,10 @@
 # Cursor-only hawkscan plugin (only the Cursor catalog lists cursor-plugins/hawkscan), so
 # every skill copy of a Cursor-only plugin comes from this script, after the version stamp.
 #
+# Last, it runs scripts/generate-opencode-plugins.py, which writes opencode-plugins/ (each
+# package.json and its skill copies), so this one command regenerates every generated copy of a
+# skill.
+#
 # One run writes the same bytes to both wingman copies, so they cannot drift apart;
 # scripts/generate-cursor-adapter.py --check and scripts/test-wingman-skills.sh
 # fail when they differ. The marketplace bundle (scripts/export-marketplace.py)
@@ -143,4 +147,7 @@ for src in "${HAWKSCAN_SKILLS}"/*/; do
 done
 echo "Generated: ${HAWKSCAN_CURSOR_DEST} (copies of ${HAWKSCAN_SKILLS})"
 
-echo "Done. Generated ${#MAPPINGS[@]} skill(s) into ${DEST} and ${CURSOR_DEST}, and ${HAWKSCAN_CURSOR_DEST}"
+# The OpenCode plugins carry copies of the skills too, so a skill edit must regenerate them.
+python3 scripts/generate-opencode-plugins.py
+
+echo "Done. Generated ${#MAPPINGS[@]} skill(s) into ${DEST} and ${CURSOR_DEST}, ${HAWKSCAN_CURSOR_DEST}, and opencode-plugins/"

@@ -170,6 +170,20 @@ cp -rL agent-skills/.opencode/skills/* ~/.config/opencode/skills/
 
 Installs `hawkscan`, `stackhawk-api`, `hawkscan-ci`, `stackhawk-data-seed`, and `stackhawk-optimize`.
 
+**OpenCode plugins (in development).** This repository also builds one OpenCode 2.x plugin per
+StackHawk plugin, plus the `wingman` bundle, in `opencode-plugins/<name>/`. They register the skills;
+`hawkscan` and `wingman` also add the hawkscan session context, a prompt to scan after a commit,
+and a TUI warning toast when the agent finishes with code changed and no scan (display-only; it
+never starts a turn, and `opencode run` and the desktop app show no reminder). They are not
+published to the marketplace yet; that ships in a later change. To try one, copy its package into
+a project's `.opencode/plugins/` (remove StackHawk skill copies in `.opencode/skills/` and
+`.agents/skills/` first, so they do not shadow the plugin's):
+
+```bash
+mkdir -p .opencode/plugins
+cp -R agent-skills/opencode-plugins/wingman .opencode/plugins/
+```
+
 #### Cursor
 
 ```bash
@@ -319,8 +333,12 @@ plugins/
 cursor-src/                      Cursor router and config rules, Cursor stop hook (hand-written; no catalog lists it)
 cursor-plugins/hawkscan/         Cursor-only hawkscan (generated; only the Cursor catalog lists it)
 cursor-plugins/wingman/          Cursor-only wingman (generated; only the Cursor catalog lists it)
+opencode-src/                    OpenCode plugin sources: entries, hawkscan hooks, TUI reminder, tests (hand-written)
+opencode-plugins/<name>/         OpenCode plugin of each catalog plugin, with copies of its skills (generated)
 skills/                          Symlinks for Gemini/Copilot discovery
 scripts/generate-cursor-adapter.py  Builds the Cursor plugin manifests and cursor-plugins/
+scripts/generate-opencode-plugins.py  Builds opencode-plugins/ (--check reports drift)
+scripts/opencode-plugin-smoke.py    Loads (or installs with --spec) the OpenCode plugins in a real OpenCode server
 scripts/measure-cursor-context.py   Measures the Cursor context load of an install
 scripts/install.sh               Installer for Cursor and Copilot (macOS/Linux)
 scripts/install.ps1              Installer for Cursor and Copilot (Windows)
