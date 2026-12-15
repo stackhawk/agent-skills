@@ -220,12 +220,19 @@ After any edit to `SKILL.md` or `references/*.md`:
    # Any hit means a reference file is linking to another file — remove it
    ```
 
-3. **Check the Cursor adapter:**
+3. **Regenerate the skill copies** (the wingman bundle, the Cursor-only plugins' skills and
+   `opencode-plugins/`; the script runs `generate-opencode-plugins.py` too):
    ```bash
-   python3 scripts/generate-cursor-adapter.py --check
+   bash scripts/generate-wingman-skills.sh
    ```
 
-4. **Choose the release size** — do not bump anything. A merge takes the next patch
+4. **Check the Cursor adapter and the OpenCode plugins:**
+   ```bash
+   python3 scripts/generate-cursor-adapter.py --check
+   python3 scripts/generate-opencode-plugins.py --check
+   ```
+
+5. **Choose the release size** — do not bump anything. A merge takes the next patch
    number from the latest release tag and tags the commit; publishing a tag is a separate,
    manual step. For new capabilities put a `Release: minor` line in
    the PR description (`Release: major` for breaking changes).
@@ -259,6 +266,8 @@ into the snapshot. Never edit version numbers manually in individual files.
 - The bundled skill copies (`plugins/wingman/copilot-skills/`, and the Cursor-only copies in
   `cursor-plugins/wingman/skills/` and `cursor-plugins/hawkscan/skills/`) are up to date (no
   diff after `generate-wingman-skills.sh`)
+- The OpenCode plugins in `opencode-plugins/` are up to date
+  (`generate-opencode-plugins.py --check`; `generate-wingman-skills.sh` regenerates them)
 - No direct install from this repository loads the Cursor router rule or stop hook twice
   (`check-marketplace-layout.py --no-installers .`): the Claude-listed `plugins/hawkscan/` and
   `plugins/wingman/` carry no Cursor file, and the Claude hooks of `plugins/hawkscan/` do
@@ -268,7 +277,7 @@ into the snapshot. Never edit version numbers manually in individual files.
 The PR will be blocked if any check fails. Fix by running:
 ```bash
 bash scripts/bump-version.sh --placeholder
-bash scripts/generate-wingman-skills.sh
+bash scripts/generate-wingman-skills.sh   # also regenerates opencode-plugins/
 python3 scripts/generate-cursor-adapter.py
-git add plugins/ cursor-src/ cursor-plugins/ scripts/ .cursor-plugin/ && git commit --amend --no-edit
+git add plugins/ cursor-src/ cursor-plugins/ opencode-plugins/ scripts/ .cursor-plugin/ && git commit --amend --no-edit
 ```

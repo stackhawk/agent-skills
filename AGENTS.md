@@ -33,7 +33,7 @@ bash scripts/bump-version.sh --placeholder && bash scripts/check-version.sh
 bash scripts/install.sh --platform cursor  --target ~
 bash scripts/install.sh --platform copilot --target ~
 
-# Regenerate the wingman Copilot bundle after editing any bundled SKILL.md
+# Regenerate every skill copy (wingman bundle, Cursor-only plugins, opencode-plugins/) after editing any SKILL.md
 bash scripts/generate-wingman-skills.sh
 
 # Validate the bundle
