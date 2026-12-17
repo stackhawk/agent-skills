@@ -1191,3 +1191,91 @@ def test_the_summary_of_a_failed_rehearsal_says_so_and_promises_nothing(tmp_path
     text = run_summary(tmp_path, RELEASE_TAG="", RELEASE_SHA="", RESULT_RESOLVE="failure", RESULT_VALIDATE="skipped",
                        ORDER="")
     assert "## Publish release (tag not resolved): rehearsal" in text and "This rehearsal did not pass" in text
+
+
+# ── Format 3: the OpenCode packages ──────────────────────────────────────────────────────────────
+# The export carries opencode/<name>/ and the marketplace sync publishes it like every other part,
+# so that `opencode plugin add "github:stackhawk/agent-skills-marketplace#main::path:opencode/<name>"`
+# installs each package. FORMAT_3_SYNC is FORMAT_2_SYNC that also reads format 3, as the marketplace
+# sync does from its format-3 change: it copies opencode/ when the export carries it.
+
+FORMAT_3_SYNC = (FORMAT_2_SYNC
+                 .replace('assert manifest["format"] == 2, manifest["format"]',
+                          'assert manifest["format"] in (2, 3), manifest["format"]\n'
+                          'if manifest["format"] == 3:\n'
+                          '    assert manifest["opencode"] == {n: "opencode/" + n for n in manifest["plugins"]}\n'
+                          '    EXPORTED += ("opencode",)')
+                 .replace('EXPORTED = ("plugins", "bundles", "cursor-plugins", "install", ".cursor-plugin")',
+                          'EXPORTED = ("plugins", "bundles", "cursor-plugins", "install", ".cursor-plugin")\n'
+                          'shutil.rmtree(os.path.join(ROOT, "opencode"), ignore_errors=True)'))
+assert FORMAT_3_SYNC.count("opencode") == 4, "FORMAT_2_SYNC changed; update FORMAT_3_SYNC"
+
+OPENCODE_PACKAGES = ("hawkscan", "hawkscan-ci", "stackhawk-api", "stackhawk-data-seed", "stackhawk-optimize",
+                     "wingman")
+
+
+def tree_files(root):
+    return sorted(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+                  for d, _, fs in os.walk(root) for f in fs)
+
+
+def assert_opencode_written(marketplace_root, export_root):
+    """The marketplace holds the export's six stamped OpenCode packages, file for file."""
+    assert (marketplace_root / "opencode").is_dir(), f"the release wrote no opencode/ into {marketplace_root}"
+    assert sorted(os.listdir(marketplace_root / "opencode")) == sorted(OPENCODE_PACKAGES)
+    for name in OPENCODE_PACKAGES:
+        package, exported = marketplace_root / "opencode" / name, export_root / "opencode" / name
+        assert tree_files(package) == tree_files(exported), name
+        for rel in tree_files(exported):
+            assert (package / rel).read_bytes() == (exported / rel).read_bytes(), f"{name}/{rel}"
+        assert json.loads((package / "package.json").read_text())["version"] == VERSION, name
+
+
+def test_opencode_merge_validate_dry_run_publishes_the_opencode_packages(workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, FORMAT_3_SYNC)
+    main_before = git(marketplace, "rev-parse", "main")
+    steps = job_steps(RELEASE, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
+    results = run_steps(steps, workspace, job_env(tmp_path, workspace))
+
+    assert all(proc.returncode == 0 for _, proc in results), report(results)
+    assert [r["format"] for r in records(tmp_path)] == [3]
+    temp = tmp_path / "run-1" / "runner-temp"
+    assert_opencode_written(temp / "marketplace", temp / "marketplace-export")
+    assert git(marketplace, "rev-parse", "main") == main_before, "validate pushed to the marketplace"
+
+
+def test_opencode_publish_validate_dry_run_publishes_the_opencode_packages(tagged_workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, FORMAT_3_SYNC)
+    main_before = git(marketplace, "rev-parse", "main")
+    released = advance_main(tagged_workspace)
+    steps = job_steps(PUBLISH, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
+    results = run_steps(steps, tagged_workspace, job_env(tmp_path, tagged_workspace, sha=released))
+
+    assert all(proc.returncode == 0 for _, proc in results), report(results)
+    assert [r["format"] for r in records(tmp_path)] == [3]
+    temp = tmp_path / "run-1" / "runner-temp"
+    assert_opencode_written(temp / "marketplace", temp / "marketplace-export")
+    assert git(marketplace, "rev-parse", "main") == main_before, "validate pushed to the marketplace"
+
+
+def test_opencode_update_marketplace_pushes_the_stamped_opencode_packages_once(tagged_workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, FORMAT_3_SYNC)
+    released = advance_main(tagged_workspace)
+    first = run_steps(job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace")),
+                      tagged_workspace, job_env(tmp_path, tagged_workspace, "run-1", released))
+    assert all(proc.returncode == 0 for _, proc in first), report(first)
+
+    export = tmp_path / "run-1" / "runner-temp" / "marketplace-export"
+    listed = git(marketplace, "ls-tree", "-r", "--name-only", "main").decode().splitlines()
+    assert sorted({p.split("/")[1] for p in listed if p.startswith("opencode/")}) == sorted(OPENCODE_PACKAGES), \
+        "marketplace main has no opencode/<name> for every plugin"
+    for name in OPENCODE_PACKAGES:
+        pushed = sorted(p.split("/", 2)[2] for p in listed if p.startswith(f"opencode/{name}/"))
+        assert pushed == tree_files(export / "opencode" / name), name
+        assert json.loads(git(marketplace, "show", f"main:opencode/{name}/package.json"))["version"] == VERSION, name
+
+    main_after_first = git(marketplace, "rev-parse", "main")
+    second = run_steps(job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-2" / "marketplace")),
+                       tagged_workspace, job_env(tmp_path, tagged_workspace, "run-2", released))
+    assert all(proc.returncode == 0 for _, proc in second), report(second)
+    assert git(marketplace, "rev-parse", "main") == main_after_first, "a re-run pushed the OpenCode packages again"
