@@ -1,14 +1,16 @@
 // The post-commit scan instruction: the OpenCode port of plugins/hawkscan/hooks/post-commit-scan.
 //
-// The Claude hook parses the shell command to find a `git commit`. OpenCode calls the plugin
-// before and after each shell tool call, so this port compares the repository instead: it
-// counts the HEAD reflog entries before the call, and after it reads the entries the call
-// added. The newest `commit` entry among them (commit, amend, merge commit, initial commit) is
-// the commit to scan. A command that commits nothing, a failed commit and a commit in a
-// repository the command did not name keep it silent; a `git -C <dir>` repository is checked
-// too. Later entries of the same command (a push, a checkout, a pull --rebase) are allowed;
-// when a rebase of the branch the commit was made on rewrote it, the branch's new tip is the
-// commit to scan, as in the Claude hook.
+// Like the Claude hook, it acts only on a shell command that runs `git ... commit`
+// (runsGitCommit). OpenCode calls the plugin before and after each shell tool call, so this
+// port then confirms the commit by comparing the repository: it counts the HEAD reflog entries
+// before the call, and after it reads the entries the call added. The newest `commit` entry
+// among them (commit, amend, merge commit, initial commit) is the commit to scan. A command that
+// does not run `git commit` (`npm version`, `sleep`) queues nothing even when a commit lands
+// during the call from elsewhere; a failed commit and a commit in a repository the command did
+// not name keep it silent too; a `git -C <dir>` repository is checked too. Later entries of the
+// same command (a push, a checkout, a pull --rebase) are allowed; when a rebase of the branch
+// the commit was made on rewrote it, the branch's new tip is the commit to scan, as in the
+// Claude hook.
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
@@ -27,6 +29,15 @@ export interface Commit {
   readonly sha: string
   readonly shortSha: string
   readonly dir: string
+}
+
+const GIT_COMMIT =
+  /(?:^|[;&|(`\n])\s*(?:(?:!|\{|if|then|elif|else|do|while|until|time)\s+)*(?:[A-Za-z_]\w*=\S*\s+)*(?:\S*\/)?git(?:\s+(?:-c\s+\S+|-C\s+(?:"[^"]*"|'[^']*'|[^\s;&|()`]+)|--no-pager|-[pP]))*\s+commit(?=$|[\s;&|()`])/
+
+/** True when a shell command runs `git commit`, with any of git's -c, -C, --no-pager, -p and -P
+ * options before it; `git commit-tree` and `echo git commit` are not. */
+export function runsGitCommit(command: string): boolean {
+  return GIT_COMMIT.test(command)
 }
 
 /** The folders a shell command can commit in: its working folder, and each `git -C <dir>`. */

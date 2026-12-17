@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { nodeGit } from "../lib/git.ts"
-import { commandFolders, commitToScan, postCommitInstruction, snapshot } from "../lib/hawkscan/post-commit.ts"
+import { commandFolders, commitToScan, postCommitInstruction, runsGitCommit, snapshot } from "../lib/hawkscan/post-commit.ts"
 import { commitFile, git, gitMayFail, makeRepo, tempDir, write } from "./helpers.ts"
 
 async function around(workdir: string, command: string, run: () => void) {
@@ -20,6 +20,29 @@ describe("commandFolders", () => {
     assert.deepEqual(commandFolders('git -c a=b -C "/x y" commit', "/w", "/home/u"), ["/w", "/x y"])
     assert.deepEqual(commandFolders("cd x && git -C ~/r commit", "/w", "/home/u"), ["/w", "/home/u/r"])
     assert.deepEqual(commandFolders("echo git -C", "/w", "/home/u"), ["/w"])
+  })
+})
+
+describe("runsGitCommit", () => {
+  it("is true for a git commit command", () => {
+    for (const command of [
+      "git commit -m x",
+      "git commit",
+      "git -C dir commit",
+      "git -c a=b commit -m x",
+      "/usr/bin/git commit",
+      "git --no-pager commit",
+      "cd x && git commit -m y",
+      "GIT_AUTHOR_NAME=a git commit",
+    ]) {
+      assert.equal(runsGitCommit(command), true, command)
+    }
+  })
+
+  it("is false for anything else", () => {
+    for (const command of ["git commit-tree HEAD^{tree}", "git commit-graph write", "npm version patch", "echo git commit", "git status", "sleep 1"]) {
+      assert.equal(runsGitCommit(command), false, command)
+    }
   })
 })
 

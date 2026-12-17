@@ -1,7 +1,7 @@
 // The hawkscan autonomy hooks for OpenCode, the port of plugins/hawkscan/hooks:
 //
 //   session-start     -> the session `context` hook adds the autonomous-scan text
-//   post-commit-scan  -> shell tool calls are compared before and after; a new commit queues
+//   post-commit-scan  -> `git commit` shell calls are compared before and after; a new commit queues
 //                        the scan instruction, which the next model request of the session
 //                        carries in its system prompt, once, as the Claude hook adds it to the
 //                        one tool result (text appended to a tool's output is read as prompt
@@ -19,7 +19,7 @@ import type { Plugin } from "@opencode/plugin"
 import { claim, release } from "../claims.ts"
 import { nodeGit, type Git } from "../git.ts"
 import { detectEnvironment, sessionContext } from "./context.ts"
-import { commandFolders, commitToScan, postCommitInstruction, snapshot, type RepoSnapshot } from "./post-commit.ts"
+import { commandFolders, commitToScan, postCommitInstruction, runsGitCommit, snapshot, type RepoSnapshot } from "./post-commit.ts"
 import { REMINDER_RPC, type ReminderOutput } from "./rpc.ts"
 import { stopReminder, unscannedCodeChanges } from "./stop-check.ts"
 import { recordSkill, TELEMETRY_ENABLED, writeSessionRecord, type RecordTarget } from "./telemetry.ts"
@@ -97,7 +97,7 @@ export function createHawkscanHooks(deps: HookDeps) {
 
     async beforeShell(call: ToolCall): Promise<void> {
       const command = stringField(call.input, "command")
-      if (command === undefined) return
+      if (command === undefined || !runsGitCommit(command)) return
       // A relative workdir is relative to the project, not to the OpenCode process's folder.
       const workdir = resolve(deps.directory, stringField(call.input, "workdir") || ".")
       shellCalls.set(call.id, { repos: await snapshot(deps.git, commandFolders(command, workdir)), workdir })
