@@ -184,6 +184,15 @@ describe("hawkscan hooks", () => {
     }
   })
 
+  it("keep one context line per session from the injected environment", () => {
+    const env: NodeJS.ProcessEnv = { PATH: "" }
+    const hooks = createHawkscanHooks({ git: nodeGit, directory: tempDir(), telemetry: false, env })
+    assert.match(hooks.contextText("ses_a"), /hawk runtime=false, HAWK_API_KEY=false/)
+    env.HAWK_API_KEY = "k"
+    assert.match(hooks.contextText("ses_a"), /HAWK_API_KEY=false/)
+    assert.match(hooks.contextText("ses_b"), /HAWK_API_KEY=true/)
+  })
+
   it("queue nothing for a commit the shell command did not make", async () => {
     for (const command of ["npm version patch", "sleep 1"]) {
       const repo = makeRepo()
