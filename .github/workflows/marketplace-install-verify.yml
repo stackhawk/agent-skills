@@ -370,14 +370,16 @@ jobs:
   # ── OpenCode ─────────────────────────────────────────────────────────────────
   # OpenCode 2.x installs a plugin from a git subfolder of the marketplace:
   # `opencode plugin add '<repo>#main::path:opencode/<name>'`. No catalog is involved.
-  #   local:  a bare git repository whose opencode/ holds this checkout's opencode-plugins/,
-  #           as the marketplace sync publishes them, then `plugin add git+file://…`.
+  #   local:  a bare git repository whose opencode/ holds the packages that
+  #           scripts/generate-opencode-plugins.py writes from this checkout (the marketplace
+  #           sync publishes the same packages), then `plugin add git+file://…`.
   #   remote: `plugin add github:<marketplace_repo>#main::path:opencode/<name>`, the user
-  #           command once the marketplace publishes opencode/ (a later change; until then
-  #           remote mode fails here by design).
+  #           command; it works once a release has published opencode/, so dispatching
+  #           tool=opencode with source_mode=remote is the proof of that command.
   # scripts/opencode-plugin-smoke.py --spec installs wingman and hawkscan into scratch HOME and
   # XDG folders and checks each plugin is active, listed at a commit and current, and that
-  # the four wingman skills and hawkscan's are each listed once. No model is used.
+  # the four wingman skills and hawkscan's are each listed once; --packages names the generated
+  # packages the expected skills come from. No model is used.
   opencode:
     name: opencode
     if: ${{ inputs.tool == 'all' || inputs.tool == 'opencode' }}
@@ -396,12 +398,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/opencode"
           tar -xzf "$archive" -C "$RUNNER_TEMP/opencode"
           "$RUNNER_TEMP/opencode/opencode" --version
+      - name: Generate the OpenCode packages
+        run: python3 scripts/generate-opencode-plugins.py --dest "$RUNNER_TEMP/opencode-packages"
       - name: Build the local marketplace repository
         if: env.SOURCE_MODE == 'local'
         run: |
           work="$RUNNER_TEMP/market-src"
           mkdir -p "$work/opencode"
-          cp -R opencode-plugins/. "$work/opencode/"
+          cp -R "$RUNNER_TEMP/opencode-packages/." "$work/opencode/"
           git -C "$work" init -q -b main
           git -C "$work" add -A
           git -C "$work" -c user.name=ci -c user.email=ci@example.invalid commit -qm "opencode fixture"
@@ -414,6 +418,7 @@ jobs:
             base="github:${MARKETPLACE_REPO}#main"
           fi
           python3 scripts/opencode-plugin-smoke.py --opencode "$RUNNER_TEMP/opencode/opencode" \
+            --packages "$RUNNER_TEMP/opencode-packages" \
             --spec "wingman=${base}::path:opencode/wingman" \
             --spec "hawkscan=${base}::path:opencode/hawkscan"
 
