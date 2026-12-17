@@ -1,10 +1,11 @@
 // One owner per job across every StackHawk OpenCode plugin of one process.
 //
 // The wingman bundle and an individual plugin (hawkscan) can be installed together. OpenCode
-// loads both into the same process, where they share globalThis, so the first plugin to claim
-// a key (for example "<directory>::hawkscan-hooks") does that job and the other skips it. A
-// plugin releases its claims in its cleanup. A new generation of the same plugin (a hot
-// reload) takes the claim over, so the cleanup of the old generation does not release it.
+// runs the server parts in one process and the TUI parts in another, so each side claims on its
+// own: within a process the plugins share globalThis, and the first plugin to claim a key (for
+// example "<directory>::hawkscan-hooks") does that job and the other skips it. A plugin releases
+// its claims in its cleanup. A new generation of the same plugin (a hot reload) takes the claim
+// over, so the cleanup of the old generation does not release it.
 
 const CLAIMS = Symbol.for("stackhawk.opencode.claims")
 
