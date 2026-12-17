@@ -239,12 +239,13 @@ jobs:
             tests/scripts/test_stage_marketplace_sync.py tests/scripts/test_source_layout.py \
             tests/scripts/test_wingman_skills_check.py tests/scripts/test_release_workflow.py
 
-  # The OpenCode plugins: the packages in opencode-plugins/ that scripts/generate-opencode-plugins.py
-  # writes from opencode-src/ and the skills. The check fails when a generated file is edited by
-  # hand or out of date. The sources are type-checked against the pinned @opencode/plugin and
-  # unit-tested with node --test. The load step runs each package (and the wingman bundle next
-  # to hawkscan) in the pinned OpenCode release, whose archive is checked against its sha256, and
-  # fails when a plugin is not active or its skills are not each listed once. No model is used.
+  # The OpenCode plugins: scripts/generate-opencode-plugins.py writes the packages from
+  # opencode-src/ and the skills into a directory of the runner; nothing is committed, the release
+  # export publishes them. The sources are type-checked against the pinned @opencode/plugin and
+  # unit-tested with node --test. The load step runs each generated package (and the wingman
+  # bundle next to hawkscan) in the pinned OpenCode release, whose archive is checked against its
+  # sha256, and fails when a plugin is not active or its skills are not each listed once. No model
+  # is used.
   opencode-plugins:
     runs-on: ubuntu-latest
     env:
@@ -257,8 +258,8 @@ jobs:
           node-version: 24
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
 
-      - name: Verify the OpenCode plugins are up to date
-        run: python3 scripts/generate-opencode-plugins.py --check
+      - name: Generate the OpenCode plugins
+        run: python3 scripts/generate-opencode-plugins.py --dest "$RUNNER_TEMP/opencode-plugins"
 
       - name: Type-check and unit-test the plugin sources
         working-directory: opencode-src
@@ -279,7 +280,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/opencode"
           tar -xzf "$archive" -C "$RUNNER_TEMP/opencode"
           "$RUNNER_TEMP/opencode/opencode" --version
-          python3 scripts/opencode-plugin-smoke.py --opencode "$RUNNER_TEMP/opencode/opencode"
+          python3 scripts/opencode-plugin-smoke.py --opencode "$RUNNER_TEMP/opencode/opencode" \
+            --packages "$RUNNER_TEMP/opencode-plugins"
 
   ci-result:
     if: always()
