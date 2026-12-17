@@ -876,3 +876,68 @@ def test_an_incomplete_snapshot_stops_the_install_before_any_change(kind, missin
     assert proc.returncode != 0
     assert named in proc.stderr
     assert sorted(files_under(project / ".cursor")) == ["rules/stackhawk-hawkscan.mdc"]
+
+
+# ─── Format 3: the OpenCode packages ───
+# The export generates one OpenCode 2.x package per catalog plugin into opencode/<name>/, stamped
+# with the version, so the marketplace sync publishes it and
+# `opencode plugin add "github:stackhawk/agent-skills-marketplace#main::path:opencode/<name>"` installs it.
+
+OPENCODE_PACKAGES = {"hawkscan", "hawkscan-ci", "stackhawk-api", "stackhawk-data-seed", "stackhawk-optimize",
+                     "wingman"}
+
+
+def test_opencode_the_export_is_format_3_and_maps_each_plugin_to_its_opencode_package(exported, claude_catalog):
+    with open(exported / "export-manifest.json") as f:
+        manifest = json.load(f)
+    assert manifest["format"] == 3
+    assert set(claude_catalog) == OPENCODE_PACKAGES
+    assert manifest.get("opencode") == {name: f"opencode/{name}" for name in sorted(OPENCODE_PACKAGES)}
+    listed = {i["path"].split("/")[1] for i in manifest["files"] if i["path"].startswith("opencode/")}
+    assert listed == OPENCODE_PACKAGES
+
+
+def test_opencode_the_export_carries_the_stamped_package_of_every_catalog_plugin(exported):
+    assert (exported / "opencode").is_dir(), "the export carries no opencode/"
+    assert sorted(os.listdir(exported / "opencode")) == sorted(OPENCODE_PACKAGES)
+    for name in OPENCODE_PACKAGES:
+        package = exported / "opencode" / name
+        files = files_under(package)  # also refuses a symlink: OpenCode installs one git subfolder
+        with open(package / "package.json") as f:
+            manifest = json.load(f)
+        assert (manifest["name"], manifest["version"]) == (f"@stackhawk/opencode-{name}", VERSION), name
+        assert manifest["exports"]["."] == "./server.ts" and "server.ts" in files, name
+        skills = [rel for rel in files if rel.startswith("skills" + os.sep) and rel.endswith("SKILL.md")]
+        assert skills, name
+        for rel in skills:
+            text = files[rel][1].decode()
+            assert f"version: {VERSION}" in text.split("---", 2)[1], f"{name}/{rel}"
+
+
+def test_opencode_the_wingman_package_carries_the_skills_of_the_bundle(exported):
+    package = exported / "opencode" / "wingman" / "skills"
+    assert sorted(os.listdir(package)) == sorted(BUNDLED_SKILLS)
+    bundle = exported / "bundles" / "wingman" / "copilot-skills"
+    for skill in BUNDLED_SKILLS:
+        assert files_under(package / skill) == files_under(bundle / skill), skill
+
+
+def test_opencode_each_package_readme_gives_the_marketplace_install_command(exported):
+    for name in OPENCODE_PACKAGES:
+        readme = (exported / "opencode" / name / "README.md").read_text()
+        command = f'opencode plugin add "github:stackhawk/agent-skills-marketplace#main::path:opencode/{name}"'
+        assert command in readme, name
+        assert "not published" not in readme, name
+
+
+def test_opencode_verify_checks_the_opencode_packages(scratch, source_repo):
+    """--verify compares the opencode/ of the export with what the commit gives, as every other part."""
+    server = scratch / "opencode" / "wingman" / "server.ts"
+    assert server.is_file(), "the export carries no opencode/wingman/server.ts"
+    proc = run_verify(source_repo, scratch, "--version", VERSION)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    with open(server, "a") as f:
+        f.write("// changed\n")
+    proc = run_verify(source_repo, scratch, "--version", VERSION)
+    assert proc.returncode != 0
+    assert "opencode/wingman/server.ts: modified" in proc.stdout + proc.stderr
