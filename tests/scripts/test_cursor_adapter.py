@@ -183,7 +183,6 @@ def test_release_stamp_round_trip(tmp_path):
     # The order of the validate job in release.yml.
     sh("scripts/bump-version.sh", "9.8.7")
     sh("scripts/generate-wingman-skills.sh")
-    py("scripts/generate-opencode-plugins.py")
     for folder in (CURSOR_HAWKSCAN, CURSOR_WINGMAN):
         with open(os.path.join(root, folder, ".cursor-plugin/plugin.json")) as f:
             stamped = json.load(f)
@@ -195,7 +194,6 @@ def test_release_stamp_round_trip(tmp_path):
     sh("scripts/check-version.sh", "9.8.7")
     sh("scripts/bump-version.sh", "--placeholder")
     sh("scripts/generate-wingman-skills.sh")
-    py("scripts/generate-opencode-plugins.py")
     assert run_generator("--check", root=root).returncode == 0
     assert tree_digest(root) == before
 

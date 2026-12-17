@@ -1,7 +1,7 @@
 {
   "name": "@stackhawk/opencode-src",
   "private": true,
-  "description": "Sources of the StackHawk OpenCode plugins. Development only: scripts/generate-opencode-plugins.py builds the packages in opencode-plugins/, which carry no dependencies (OpenCode provides @opencode/plugin).",
+  "description": "Sources of the StackHawk OpenCode plugins. Development only: scripts/generate-opencode-plugins.py builds the packages the release export publishes as opencode/<name>/ in the marketplace, which carry no dependencies (OpenCode provides @opencode/plugin).",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",

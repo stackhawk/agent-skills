@@ -173,15 +173,13 @@ it under its 2,000-byte budget.
 
 **5b. Add the OpenCode entry** `opencode-src/plugins/<catalog-name>.ts` (copy an existing one:
 `export default stackhawkPlugin("stackhawk-<name>")`), then run
-`python3 scripts/generate-opencode-plugins.py` to write `opencode-plugins/<catalog-name>/`. Never edit
-that folder by hand; `--check` fails on drift.
+`python3 scripts/generate-opencode-plugins.py --dest "$(mktemp -d)/opencode"` to check that it
+generates. The release export generates and publishes the package; nothing of it is committed.
 
-**6. Add to `.version-bump.json`** — add the Codex manifest (`stamp_only`), the OpenCode
-`package.json` and the SKILL.md under `files`, and the Claude manifest under `unversioned`:
+**6. Add to `.version-bump.json`** — add the Codex manifest (`stamp_only`) and the SKILL.md under `files`, and the Claude manifest under `unversioned`:
 ```json
 { "path": "plugins/<name>/.codex-plugin/plugin.json", "field": "version", "type": "json", "stamp_only": true },
 { "path": "plugins/<name>/.cursor-plugin/plugin.json", "field": "version", "type": "json", "stamp_only": true },
-{ "path": "opencode-plugins/<catalog-name>/package.json", "field": "version", "type": "json" },
 { "path": "plugins/<name>/skills/<name>/SKILL.md", "field": "version", "type": "yaml-frontmatter" }
 ```
 
@@ -220,16 +218,15 @@ After any edit to `SKILL.md` or `references/*.md`:
    # Any hit means a reference file is linking to another file — remove it
    ```
 
-3. **Regenerate the skill copies** (the wingman bundle, the Cursor-only plugins' skills and
-   `opencode-plugins/`; the script runs `generate-opencode-plugins.py` too):
+3. **Regenerate the skill copies** (the wingman bundle and the Cursor-only plugins' skills):
    ```bash
    bash scripts/generate-wingman-skills.sh
    ```
 
-4. **Check the Cursor adapter and the OpenCode plugins:**
+4. **Check the Cursor adapter, and that the OpenCode plugins generate:**
    ```bash
    python3 scripts/generate-cursor-adapter.py --check
-   python3 scripts/generate-opencode-plugins.py --check
+   python3 scripts/generate-opencode-plugins.py --dest "$(mktemp -d)/opencode"
    ```
 
 5. **Choose the release size** — do not bump anything. A merge takes the next patch
@@ -266,8 +263,8 @@ into the snapshot. Never edit version numbers manually in individual files.
 - The bundled skill copies (`plugins/wingman/copilot-skills/`, and the Cursor-only copies in
   `cursor-plugins/wingman/skills/` and `cursor-plugins/hawkscan/skills/`) are up to date (no
   diff after `generate-wingman-skills.sh`)
-- The OpenCode plugins in `opencode-plugins/` are up to date
-  (`generate-opencode-plugins.py --check`; `generate-wingman-skills.sh` regenerates them)
+- The OpenCode plugins generate and load in OpenCode (the `opencode-plugins` job generates them
+  into a scratch folder; none is committed)
 - No direct install from this repository loads the Cursor router rule or stop hook twice
   (`check-marketplace-layout.py --no-installers .`): the Claude-listed `plugins/hawkscan/` and
   `plugins/wingman/` carry no Cursor file, and the Claude hooks of `plugins/hawkscan/` do
@@ -277,7 +274,7 @@ into the snapshot. Never edit version numbers manually in individual files.
 The PR will be blocked if any check fails. Fix by running:
 ```bash
 bash scripts/bump-version.sh --placeholder
-bash scripts/generate-wingman-skills.sh   # also regenerates opencode-plugins/
+bash scripts/generate-wingman-skills.sh
 python3 scripts/generate-cursor-adapter.py
-git add plugins/ cursor-src/ cursor-plugins/ opencode-plugins/ scripts/ .cursor-plugin/ && git commit --amend --no-edit
+git add plugins/ cursor-src/ cursor-plugins/ scripts/ .cursor-plugin/ && git commit --amend --no-edit
 ```

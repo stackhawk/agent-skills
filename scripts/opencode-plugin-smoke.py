@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Load each generated OpenCode plugin in a real OpenCode server and check what it registers.
 
-For each package of opencode-plugins/ alone, and for the wingman bundle next to hawkscan, this
+For each package of the --packages folder alone, and for the wingman bundle next to hawkscan, this
 script makes a scratch git project, copies the packages into its .opencode/plugins/, starts
 `opencode serve` there with scratch HOME and XDG folders, and polls the server until:
 
@@ -12,7 +12,7 @@ script makes a scratch git project, copies the packages into its .opencode/plugi
 With --spec NAME=SPEC (repeatable), it installs instead, as a user does: `opencode plugin add
 SPEC` for each, into the scratch config, then starts the server in an empty scratch project and
 checks the same, plus that `opencode plugin list` shows each plugin at a commit and `opencode
-plugin check` reports it current. The expected skills of NAME come from --root.
+plugin check` reports it current. The expected skills of NAME come from --packages.
 
 No model and no credential are needed. The plugin list of a location loads lazily, so the
 first answers can be empty: the script polls. OpenCode 2.x still reads skills from the
@@ -21,8 +21,8 @@ skills from the scratch project count here, so run it on a clean runner to be su
 there shadows one.
 
 Usage:
-  opencode-plugin-smoke.py --opencode PATH [--root DIR] [--timeout SECONDS] [NAME ...]
-  opencode-plugin-smoke.py --opencode PATH [--root DIR] --spec NAME=SPEC [--spec NAME=SPEC ...]
+  opencode-plugin-smoke.py --opencode PATH --packages DIR [--timeout SECONDS] [NAME ...]
+  opencode-plugin-smoke.py --opencode PATH --packages DIR --spec NAME=SPEC [--spec NAME=SPEC ...]
 """
 import argparse
 import collections
@@ -36,7 +36,6 @@ import sys
 import tempfile
 import time
 
-OUTPUT_ROOT = "opencode-plugins"
 BUNDLE_CASE = ("wingman", "hawkscan")
 
 
@@ -44,8 +43,8 @@ def plugin_id(name):
     return name if name.startswith("stackhawk-") else f"stackhawk-{name}"
 
 
-def package_skills(root, name):
-    skills = os.path.join(root, OUTPUT_ROOT, name, "skills")
+def package_skills(packages, name):
+    skills = os.path.join(packages, name, "skills")
     return sorted(d for d in os.listdir(skills) if os.path.isfile(os.path.join(skills, d, "SKILL.md")))
 
 
@@ -118,13 +117,13 @@ def installed_errors(opencode, plugins, url, env, project):
     return errors
 
 
-def check_case(opencode, root, names, timeout, specs=()):
+def check_case(opencode, packages, names, timeout, specs=()):
     """Errors of one case: the packages in names loaded together, copied into the project, or
     installed from specs."""
     errors = []
     label = " + ".join(names)
     expected_plugins = {plugin_id(name) for name in names}
-    expected_skills = {skill for name in names for skill in package_skills(root, name)}
+    expected_skills = {skill for name in names for skill in package_skills(packages, name)}
     with tempfile.TemporaryDirectory(prefix="opencode-smoke-") as scratch:
         project = os.path.join(scratch, "project")
         plugins_dir = os.path.join(project, ".opencode", "plugins")
@@ -134,7 +133,7 @@ def check_case(opencode, root, names, timeout, specs=()):
             plugins_dir = scratch
         else:
             for name in names:
-                shutil.copytree(os.path.join(root, OUTPUT_ROOT, name), os.path.join(plugins_dir, name))
+                shutil.copytree(os.path.join(packages, name), os.path.join(plugins_dir, name))
         subprocess.run(["git", "init", "-q", project], check=True)
         if specs:
             errors = install(opencode, specs, env, project)
@@ -193,14 +192,15 @@ def check_case(opencode, root, names, timeout, specs=()):
 def main():
     parser = argparse.ArgumentParser(description="Load the generated OpenCode plugins in OpenCode.")
     parser.add_argument("--opencode", required=True, help="the opencode binary (2.x)")
-    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        help="repository root (default: this checkout)")
+    parser.add_argument("--packages", required=True,
+                        help="folder of the generated packages, one folder per plugin "
+                             "(scripts/generate-opencode-plugins.py --dest)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds to wait for each case")
     parser.add_argument("--spec", action="append", default=[], metavar="NAME=SPEC",
                         help="install the package NAME with `opencode plugin add SPEC` (repeatable; one case)")
     parser.add_argument("names", nargs="*", help="packages to load alone (default: every package)")
     args = parser.parse_args()
-    root = os.path.abspath(args.root)
+    packages = os.path.abspath(args.packages)
     if args.spec and args.names:
         parser.error("give either --spec or package names")
     if args.spec:
@@ -209,13 +209,13 @@ def main():
             parser.error("--spec takes NAME=SPEC")
         cases = [(tuple(name for name, _ in pairs), tuple(spec for _, spec in pairs))]
     else:
-        names = args.names or sorted(os.listdir(os.path.join(root, OUTPUT_ROOT)))
+        names = args.names or sorted(os.listdir(packages))
         cases = [((name,), ()) for name in names]
         if not args.names:
             cases.append((BUNDLE_CASE, ()))
     errors = []
     for case, specs in cases:
-        found = check_case(args.opencode, root, case, args.timeout, specs)
+        found = check_case(args.opencode, packages, case, args.timeout, specs)
         print(f"{'FAIL' if found else 'OK'}: {' + '.join(case)}{' (installed)' if specs else ''}")
         errors += found
     for error in errors:

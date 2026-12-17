@@ -1,5 +1,5 @@
 // The OpenCode TUI entry of the wingman package: the end-of-turn scan reminder, a toast.
-// scripts/generate-opencode-plugins.py copies it to opencode-plugins/wingman/tui.ts.
+// scripts/generate-opencode-plugins.py copies it to <dest>/wingman/tui.ts.
 import { Plugin } from "@opencode/plugin/tui"
 import { setupStopReminder } from "../lib/tui/remind.ts"
 

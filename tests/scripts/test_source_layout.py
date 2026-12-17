@@ -169,8 +169,11 @@ def test_the_layout_check_passes_on_the_source(source):
     assert LAYOUT.check(str(source), require_installers=False) == []
 
 
-def test_every_catalog_plugin_has_an_opencode_plugin_in_the_source(source):
-    assert sorted(os.listdir(source / "opencode-plugins")) == sorted(catalog(source, ".claude-plugin/marketplace.json"))
+def test_every_catalog_plugin_has_an_opencode_entry_and_no_generated_package_is_committed(source):
+    names = sorted(catalog(source, ".claude-plugin/marketplace.json"))
+    entries = sorted(p[:-3] for p in os.listdir(source / "opencode-src" / "plugins") if p.endswith(".ts"))
+    assert entries == names
+    assert not (source / "opencode-plugins").exists()
 
 
 @pytest.mark.parametrize("plugin", ["wingman", "hawkscan"])
@@ -333,7 +336,7 @@ def lf_paths():
     legacy rule list that install.sh reads line by line, and every JSON file, which the scripts
     stamp and write with LF."""
     listed = git(REPO_ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard").decode().split("\0")
-    tops = ("cursor-plugins/", "plugins/wingman/copilot-skills/", "cursor-src/", "opencode-plugins/", "opencode-src/")
+    tops = ("cursor-plugins/", "plugins/wingman/copilot-skills/", "cursor-src/", "opencode-src/")
 
     def wanted(rel):
         parts = rel.split("/")
@@ -362,7 +365,7 @@ def test_generated_copies_and_hook_scripts_stay_lf_in_every_checkout():
                      "plugins/api/skills/api/SKILL.md",
                      "scripts/cursor-legacy-rules.txt", "plugins/wingman/.codex-plugin/plugin.json",
                      "gemini-extension.json", ".cursor-plugin/marketplace.json",
-                     "opencode-plugins/wingman/skills/hawkscan/SKILL.md", "opencode-src/lib/skills.ts"):
+                     "opencode-src/lib/skills.ts"):
         assert expected in paths
     attributes = eol_attributes(paths)
     assert {p: v for p, v in attributes.items() if v != "lf"} == {}
