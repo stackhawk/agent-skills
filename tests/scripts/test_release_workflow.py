@@ -1191,3 +1191,77 @@ def test_the_summary_of_a_failed_rehearsal_says_so_and_promises_nothing(tmp_path
     text = run_summary(tmp_path, RELEASE_TAG="", RELEASE_SHA="", RESULT_RESOLVE="failure", RESULT_VALIDATE="skipped",
                        ORDER="")
     assert "## Publish release (tag not resolved): rehearsal" in text and "This rehearsal did not pass" in text
+
+
+# ── The OpenCode packages ────────────────────────────────────────────────────────────────────────
+# agent-skills' release writes opencode/<name>/ into the marketplace itself, after the marketplace
+# sync, so that `opencode plugin add "github:stackhawk/agent-skills-marketplace#main::path:opencode/<name>"`
+# installs each package.
+
+OPENCODE_PACKAGES = ("hawkscan", "hawkscan-ci", "stackhawk-api", "stackhawk-data-seed", "stackhawk-optimize",
+                     "wingman")
+
+
+def opencode_sources(workspace, ref):
+    """name -> the files of opencode-plugins/<name> at ref, relative to the package."""
+    found = {}
+    for name in OPENCODE_PACKAGES:
+        listed = git(workspace, "ls-tree", "-r", "--name-only", f"{ref}:opencode-plugins/{name}").decode()
+        found[name] = sorted(listed.splitlines())
+    return found
+
+
+def assert_opencode_written(root, workspace, ref):
+    assert (root / "opencode").is_dir(), f"no opencode/ in {root}"
+    assert sorted(os.listdir(root / "opencode")) == sorted(OPENCODE_PACKAGES)
+    for name, files in opencode_sources(workspace, ref).items():
+        package = root / "opencode" / name
+        written = sorted(os.path.relpath(os.path.join(d, f), package).replace(os.sep, "/")
+                         for d, _, fs in os.walk(package) for f in fs)
+        assert written == files, name
+        assert json.loads((package / "package.json").read_text())["version"] == VERSION, name
+
+
+def test_merge_validate_dry_run_writes_the_opencode_packages(workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    main_before = git(marketplace, "rev-parse", "main")
+    steps = job_steps(RELEASE, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
+    env = job_env(tmp_path, workspace)
+    results = run_steps(steps, workspace, env)
+
+    assert all(proc.returncode == 0 for _, proc in results), report(results)
+    assert_opencode_written(tmp_path / "run-1" / "runner-temp" / "marketplace", workspace, "HEAD")
+    assert git(marketplace, "rev-parse", "main") == main_before, "validate pushed to the marketplace"
+
+
+def test_publish_validate_dry_run_writes_the_opencode_packages(tagged_workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    main_before = git(marketplace, "rev-parse", "main")
+    released = advance_main(tagged_workspace)
+    steps = job_steps(PUBLISH, "validate", f"file://{marketplace}", str(tmp_path / "unused"))
+    results = run_steps(steps, tagged_workspace, job_env(tmp_path, tagged_workspace, sha=released))
+
+    assert all(proc.returncode == 0 for _, proc in results), report(results)
+    assert_opencode_written(tmp_path / "run-1" / "runner-temp" / "marketplace", tagged_workspace, TAG)
+    assert git(marketplace, "rev-parse", "main") == main_before, "validate pushed to the marketplace"
+
+
+def test_update_marketplace_pushes_the_stamped_opencode_package_of_every_plugin_once(tagged_workspace, tmp_path):
+    marketplace = scratch_marketplace(tmp_path, FORMAT_2_SYNC)
+    released = advance_main(tagged_workspace)
+    first = run_steps(job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-1" / "marketplace")),
+                      tagged_workspace, job_env(tmp_path, tagged_workspace, "run-1", released))
+    assert all(proc.returncode == 0 for _, proc in first), report(first)
+
+    listed = git(marketplace, "ls-tree", "-r", "--name-only", "main").decode().splitlines()
+    for name, files in opencode_sources(tagged_workspace, TAG).items():
+        assert sorted(p.split("/", 2)[2] for p in listed if p.startswith(f"opencode/{name}/")) == files, name
+        package = json.loads(git(marketplace, "show", f"main:opencode/{name}/package.json"))
+        assert package["version"] == VERSION, name
+    assert sorted({p.split("/")[1] for p in listed if p.startswith("opencode/")}) == sorted(OPENCODE_PACKAGES)
+
+    main_after_first = git(marketplace, "rev-parse", "main")
+    second = run_steps(job_steps(PUBLISH, "update-marketplace", f"file://{marketplace}", str(tmp_path / "run-2" / "marketplace")),
+                       tagged_workspace, job_env(tmp_path, tagged_workspace, "run-2", released))
+    assert all(proc.returncode == 0 for _, proc in second), report(second)
+    assert git(marketplace, "rev-parse", "main") == main_after_first, "a re-run pushed the OpenCode packages again"

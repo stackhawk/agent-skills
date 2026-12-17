@@ -76,3 +76,13 @@ def test_a_sync_that_writes_elsewhere_fails(marketplace, stray):
     proc = stage(marketplace)
     assert proc.returncode == 1
     assert "outside the staged paths" in proc.stdout + proc.stderr
+
+
+def test_the_opencode_packages_agent_skills_writes_are_staged(marketplace):
+    """agent-skills' release writes opencode/<name>/ itself, after the marketplace sync."""
+    opencode = ["opencode/wingman/package.json", "opencode/hawkscan/skills/hawkscan/SKILL.md"]
+    for rel in PATHS + opencode:
+        write(marketplace / rel)
+    proc = stage(marketplace)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert sorted(git(marketplace, "diff", "--cached", "--name-only").split()) == sorted(PATHS + opencode)

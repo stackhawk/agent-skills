@@ -876,3 +876,43 @@ def test_an_incomplete_snapshot_stops_the_install_before_any_change(kind, missin
     assert proc.returncode != 0
     assert named in proc.stderr
     assert sorted(files_under(project / ".cursor")) == ["rules/stackhawk-hawkscan.mdc"]
+
+
+# ─── The OpenCode packages ───
+
+OPENCODE_PACKAGES = {"hawkscan", "hawkscan-ci", "stackhawk-api", "stackhawk-data-seed", "stackhawk-optimize",
+                     "wingman"}
+
+
+@pytest.fixture(scope="session")
+def exported_with_opencode(source_repo, tmp_path_factory):
+    """(proc, format-2 export, OpenCode output) of one export run with --opencode-dest."""
+    root = tmp_path_factory.mktemp("export-opencode")
+    dest, opencode = root / "export", root / "opencode"
+    proc = subprocess.run(
+        [sys.executable, EXPORT, "--source-repo", str(source_repo), "--ref", "HEAD", "--version", VERSION,
+         "--dest", str(dest), "--opencode-dest", str(opencode)],
+        capture_output=True, text=True, timeout=300,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, check=False,
+    )
+    return proc, dest, opencode
+
+
+def test_opencode_dest_writes_the_stamped_package_of_every_catalog_plugin(exported_with_opencode, release_tree,
+                                                                           claude_catalog):
+    proc, _, opencode = exported_with_opencode
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert set(claude_catalog) == OPENCODE_PACKAGES
+    assert sorted(os.listdir(opencode)) == sorted(OPENCODE_PACKAGES)
+    for name in OPENCODE_PACKAGES:
+        with open(opencode / name / "package.json") as f:
+            assert json.load(f)["version"] == VERSION, name
+        # The release tree is stamped and regenerated as the release validates it.
+        assert files_under(opencode / name) == files_under(release_tree / "opencode-plugins" / name), name
+
+
+def test_opencode_dest_leaves_the_format_2_export_byte_identical(exported_with_opencode, exported):
+    proc, dest, _ = exported_with_opencode
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert files_under(dest) == files_under(exported)
+    assert not [rel for rel in files_under(dest) if rel.split(os.sep)[0] == "opencode"]
