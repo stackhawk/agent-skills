@@ -7,7 +7,8 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { nodeGit } from "../lib/git.ts"
-import { createHawkscanHooks, runsHawkScan } from "../lib/hawkscan/hooks.ts"
+import type { Plugin } from "@opencode/plugin"
+import { createHawkscanHooks, runsHawkScan, setupHawkscanHooks } from "../lib/hawkscan/hooks.ts"
 import { commitFile, makeRepo, tempDir, write } from "./helpers.ts"
 
 function setup(directory: string, telemetry = false, home = tempDir()) {
@@ -20,6 +21,34 @@ async function commitThroughShell(hooks: ReturnType<typeof setup>["hooks"], repo
   const sha = commitFile(repo, `${id}.py`, "app")
   await hooks.afterShell(shell(id, "git commit -m app"))
   return sha
+}
+
+type ContextHook = (request: { sessionID: string; system: { type: string; text: string }[] }) => void
+
+/** Registers the plugin's hooks on a stand-in OpenCode context; returns its `context` hook. */
+async function pluginContextHook(directory: string): Promise<{ context: ContextHook; cleanup: () => Promise<void> }> {
+  let context: ContextHook | undefined
+  const registration = { dispose: async () => {} }
+  const fake = {
+    location: { directory },
+    session: {
+      hook: (name: string, fn: ContextHook) => {
+        if (name === "context") context = fn
+        return registration
+      },
+    },
+    tool: { hook: () => registration },
+    rpc: { register: () => registration },
+  }
+  const cleanup = await setupHawkscanHooks(fake as unknown as Plugin.Context, "stackhawk-hawkscan")
+  assert.ok(context, "the plugin registered no context hook")
+  return { context, cleanup }
+}
+
+function systemText(context: ContextHook, sessionID: string): string {
+  const request = { sessionID, system: [] as { type: string; text: string }[] }
+  context(request)
+  return request.system.map((part) => part.text).join("\n")
 }
 
 const shell = (id: string, command: string, workdir?: string) => ({
@@ -136,6 +165,36 @@ describe("hawkscan hooks", () => {
     const repo = makeRepo()
     write(repo, "notes.md")
     assert.deepEqual(await setup(repo).hooks.reminder("ses_d"), {})
+  })
+
+  it("report a HAWK_API_KEY set after the plugin loaded in the next session", async () => {
+    const saved = process.env.HAWK_API_KEY
+    delete process.env.HAWK_API_KEY
+    const { context, cleanup } = await pluginContextHook(makeRepo())
+    try {
+      assert.match(systemText(context, "ses_a"), /HAWK_API_KEY=false/)
+      process.env.HAWK_API_KEY = "hawk.test.key"
+      // A session keeps the line it started with; a session started after the export sees it.
+      assert.match(systemText(context, "ses_a"), /HAWK_API_KEY=false/)
+      assert.match(systemText(context, "ses_b"), /HAWK_API_KEY=true/)
+    } finally {
+      await cleanup()
+      if (saved === undefined) delete process.env.HAWK_API_KEY
+      else process.env.HAWK_API_KEY = saved
+    }
+  })
+
+  it("queue nothing for a commit the shell command did not make", async () => {
+    for (const command of ["npm version patch", "sleep 1"]) {
+      const repo = makeRepo()
+      const { hooks } = setup(repo)
+      hooks.takeInstruction("ses_a")
+      await hooks.beforeShell(shell("n1", command))
+      // The commit lands during the call, made by npm or by another terminal.
+      commitFile(repo, "app.py", "app")
+      assert.equal(await hooks.afterShell(shell("n1", command)), undefined, command)
+      assert.equal(hooks.takeInstruction("ses_a"), undefined, command)
+    }
   })
 
   it("write no session record while telemetry is off, and one when it is on", async () => {
