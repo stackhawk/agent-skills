@@ -241,8 +241,9 @@ jobs:
 
   # The OpenCode plugins: the packages in opencode-plugins/ that scripts/generate-opencode-plugins.py
   # writes from opencode-src/ and the skills. The check fails when a generated file is edited by
-  # hand or out of date. The sources are type-checked against the pinned @opencode/plugin and
-  # unit-tested with node --test. The load step runs each package (and the wingman bundle next
+  # hand or out of date. The sources are installed from the committed lockfile with install
+  # scripts skipped, type-checked against the pinned @opencode/plugin and unit-tested with
+  # node --test. The load step runs each package (and the wingman bundle next
   # to hawkscan) in the pinned OpenCode release, whose archive is checked against its sha256, and
   # fails when a plugin is not active or its skills are not each listed once. No model is used.
   opencode-plugins:
@@ -263,7 +264,7 @@ jobs:
       - name: Type-check and unit-test the plugin sources
         working-directory: opencode-src
         run: |
-          npm install --no-package-lock --no-audit --no-fund --legacy-peer-deps
+          npm ci --ignore-scripts --no-audit --no-fund
           npx tsc --noEmit
           node --test test/*.test.ts
 
