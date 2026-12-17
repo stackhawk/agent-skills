@@ -6,47 +6,43 @@ OpenCode 2.x installs a plugin from a git subfolder:
   opencode plugin add 'github:stackhawk/agent-skills-marketplace#main::path:opencode/<name>'
 
 and drops any symlink that leaves that subfolder. So each plugin is a self-contained package
-folder with copies of its skills. This script writes one per plugin of
-.claude-plugin/marketplace.json, named by its catalog name:
+folder with copies of its skills. Nothing generated is committed here: the marketplace export
+(scripts/export-marketplace.py) runs this script on the stamped release tree and publishes the
+result as opencode/<name>/ in the marketplace. This script writes one package per plugin of
+.claude-plugin/marketplace.json, named by its catalog name, into --dest:
 
-  opencode-plugins/<name>/package.json   the package: its name, the version of its skills,
-                                         exports ("." the server part, "./tui" the TUI part
-                                         where there is one) and files; no dependencies,
-                                         because OpenCode provides @opencode/plugin
-  opencode-plugins/<name>/server.ts      opencode-src/plugins/<name>.ts
-  opencode-plugins/<name>/tui.ts         opencode-src/tui/<name>.ts, when there is one
-  opencode-plugins/<name>/lib/           opencode-src/lib/
-  opencode-plugins/<name>/skills/<id>/   a copy of each skill folder: its own for a plugin, the
-                                         skills of its dependencies for an umbrella (wingman).
-                                         <id> is the catalog name of the plugin that owns the
-                                         skill, and the copy's frontmatter name is <id> too, as
-                                         in the marketplace skills/ (the source skills of
-                                         stackhawk-api and stackhawk-optimize are named api
-                                         and optimize)
-  opencode-plugins/<name>/README.md
+  <dest>/<name>/package.json   the package: its name, the version of its skills, exports ("."
+                               the server part, "./tui" the TUI part where there is one) and
+                               files; no dependencies, because OpenCode provides @opencode/plugin
+  <dest>/<name>/server.ts      opencode-src/plugins/<name>.ts
+  <dest>/<name>/tui.ts         opencode-src/tui/<name>.ts, when there is one
+  <dest>/<name>/lib/           opencode-src/lib/
+  <dest>/<name>/skills/<id>/   a copy of each skill folder: its own for a plugin, the skills of
+                               its dependencies for an umbrella (wingman). <id> is the catalog
+                               name of the plugin that owns the skill, and the copy's
+                               frontmatter name is <id> too, as in the marketplace skills/ (the
+                               source skills of stackhawk-api and stackhawk-optimize are named
+                               api and optimize)
+  <dest>/<name>/README.md
 
 The hand-written sources are opencode-src/lib/, opencode-src/plugins/ and opencode-src/tui/
 (their tests and dev tooling stay in opencode-src/). Every catalog plugin needs its entry in
 opencode-src/plugins/<name>.ts. An entry imports from ../lib/ only; the copy imports ./lib/.
 
-The package version is the version of its skills, so a release stamp (scripts/bump-version.sh,
-which also stamps each package.json) followed by this script gives the release version
-everywhere. --check fails on a missing, changed (CRLF line endings included), stale or wrongly
-executable file and on a symlink under opencode-plugins/; a write removes stale files.
-.gitattributes keeps these files LF in every checkout.
+The package version is the version of its skills, so run it after a release stamp
+(scripts/bump-version.sh) to get the release version in every package. Generation fails on a
+bad source, a symlink among the sources or a mixed skill version.
 
 Usage:
-  generate-opencode-plugins.py [--check] [--root DIR]
+  generate-opencode-plugins.py --dest DIR [--root DIR]
 """
 import argparse
 import json
 import os
 import re
 import stat
-import subprocess
 import sys
 
-OUTPUT_ROOT = "opencode-plugins"
 SOURCE_ROOT = "opencode-src"
 LIB_SOURCE = f"{SOURCE_ROOT}/lib"
 ENTRY_SOURCE = f"{SOURCE_ROOT}/plugins"
@@ -61,18 +57,18 @@ README = """\
 
 The StackHawk `{name}` plugin for OpenCode 2.x: {what}.
 
-It is not published to the marketplace yet; that ships in a later change. To try it (OpenCode
-2.x; check with `opencode --version`), copy this folder into a project's `.opencode/plugins/`.
-Remove StackHawk skill copies in `.opencode/skills/` and `.agents/skills/` first, so they do
-not shadow the plugin's:
+Install it (OpenCode 2.x; check with `opencode --version`):
 
 ```bash
-mkdir -p .opencode/plugins
-cp -R agent-skills/opencode-plugins/{name} .opencode/plugins/
+opencode plugin add "github:stackhawk/agent-skills-marketplace#main::path:opencode/{name}"
 ```
 
-`scripts/generate-opencode-plugins.py` writes this folder from `opencode-src/` and the skills
-under `plugins/`. Edit those and run the script.
+Remove StackHawk skill copies in `.opencode/skills/` and `.agents/skills/` first, so they do
+not shadow the plugin's.
+
+`stackhawk/agent-skills` writes this folder from `opencode-src/` and the skills under
+`plugins/` (`scripts/generate-opencode-plugins.py`) and publishes it with each release. Edit
+those sources, not this folder.
 """
 
 
@@ -83,16 +79,6 @@ def dump_json(data):
 
 def is_executable(full):
     return bool(os.stat(full).st_mode & stat.S_IXUSR)
-
-
-def git_tracks_modes(root):
-    """False when git ignores the executable bit for this root (core.fileMode=false)."""
-    try:
-        result = subprocess.run(["git", "-C", root, "config", "--bool", "core.fileMode"],
-                                capture_output=True, text=True, check=False)
-    except OSError:
-        return True
-    return result.stdout.strip() != "false"
 
 
 def frontmatter_field(text, key):
@@ -121,7 +107,6 @@ class Tree:
         self.root = root
         self.outputs = {}  # relative path -> (content bytes, executable)
         self.errors = []
-        self.modes_tracked = git_tracks_modes(root)
 
     def path(self, rel):
         return os.path.join(self.root, *rel.split("/"))
@@ -271,7 +256,7 @@ def generate(tree):
     if not lib:
         tree.errors.append(f"{LIB_SOURCE}: no files")
     for name, (folder, manifest) in plugins.items():
-        target = f"{OUTPUT_ROOT}/{name}"
+        target = name
         entry_rel = f"{ENTRY_SOURCE}/{name}.ts"
         if not os.path.isfile(tree.path(entry_rel)):
             tree.errors.append(f"{entry_rel}: missing; every catalog plugin needs an OpenCode entry ({name})")
@@ -304,84 +289,44 @@ def generate(tree):
                 tree.errors.append(f"{source_dir}/{entry}: names no plugin of .claude-plugin/marketplace.json")
 
 
-# ─── Write or check ───
+# ─── Write ───
 
-def stale_files(tree):
-    found = files_under(tree, OUTPUT_ROOT) if os.path.isdir(tree.path(OUTPUT_ROOT)) else {}
-    return [f"{OUTPUT_ROOT}/{rel}" for rel in sorted(found) if f"{OUTPUT_ROOT}/{rel}" not in tree.outputs]
+def check_destination(dest):
+    if os.path.lexists(dest) and not os.path.isdir(dest):
+        return f"{dest} exists and is not a directory"
+    if os.path.isdir(dest) and os.listdir(dest):
+        return f"{dest} is not empty; give a new or empty directory"
+    return None
 
 
-def drift(tree):
-    changed = []
+def write(tree, dest):
     for rel, (data, executable) in sorted(tree.outputs.items()):
-        full = tree.path(rel)
-        if os.path.islink(full) or not os.path.isfile(full):
-            changed.append(f"{rel} ({'a symlink' if os.path.islink(full) else 'missing'})")
-            continue
-        with open(full, "rb") as f:
-            current = f.read()
-        if current != data:
-            crlf = current.replace(b"\r\n", b"\n") == data
-            changed.append(f"{rel} ({'CRLF line endings' if crlf else 'content'})")
-            continue
-        if tree.modes_tracked and executable != is_executable(full):
-            changed.append(f"{rel} ({'not executable' if executable else 'executable'})")
-    changed += [f"{rel} (stale)" for rel in stale_files(tree)]
-    return changed
-
-
-def remove_empty_folders(tree, rel_dir):
-    for dirpath, _, _ in sorted(os.walk(tree.path(rel_dir)), key=lambda item: -len(item[0])):
-        if not os.path.islink(dirpath) and not os.listdir(dirpath):
-            os.rmdir(dirpath)
-
-
-def write(tree):
-    for rel in stale_files(tree):
-        os.remove(tree.path(rel))
-        print(f"Removed: {rel}")
-    for rel, (data, executable) in sorted(tree.outputs.items()):
-        full = tree.path(rel)
+        full = os.path.join(dest, *rel.split("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        current = None
-        if os.path.isfile(full) and not os.path.islink(full):
-            with open(full, "rb") as f:
-                current = f.read()
-        if current != data:
-            if os.path.islink(full):
-                os.remove(full)
-            with open(full, "wb") as f:
-                f.write(data)
-            print(f"Generated: {rel}")
+        with open(full, "wb") as f:
+            f.write(data)
         os.chmod(full, 0o755 if executable else 0o644)
-    remove_empty_folders(tree, OUTPUT_ROOT)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Generate the OpenCode plugin packages.")
-    parser.add_argument("--check", action="store_true", help="fail if a generated file is out of date; write nothing")
+    parser.add_argument("--dest", required=True, help="new or empty directory to write the packages into")
     parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        help="repository root (default: this checkout)")
+                        help="repository root to read (default: this checkout)")
     args = parser.parse_args()
+    dest = os.path.abspath(args.dest)
+    problem = check_destination(dest)
+    if problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return 1
     tree = Tree(os.path.abspath(args.root))
     generate(tree)
-    if os.path.isdir(tree.path(OUTPUT_ROOT)):
-        files_under(tree, OUTPUT_ROOT)  # a symlink anywhere under opencode-plugins/ is an error
     if tree.errors:
         for error in dict.fromkeys(tree.errors):
             print(f"ERROR: {error}", file=sys.stderr)
         return 1
-    if args.check:
-        changed = drift(tree)
-        if changed:
-            print("ERROR: the OpenCode plugins are out of date. Run 'python3 scripts/generate-opencode-plugins.py'.")
-            for rel in changed:
-                print(f"  {rel}")
-            return 1
-        print(f"OK: {len(tree.outputs)} OpenCode plugin files are up to date.")
-        return 0
-    write(tree)
-    print(f"Done. {len(tree.outputs)} OpenCode plugin files are up to date.")
+    write(tree, dest)
+    print(f"Done. {len(tree.outputs)} OpenCode plugin files written to {dest}.")
     return 0
 
 

@@ -75,8 +75,11 @@ VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?")
 PLUGIN_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 MANIFEST_NAME = "export-manifest.json"
 # Format 2 moved the Cursor parts of hawkscan out of plugins/hawkscan into
-# cursor-plugins/hawkscan, and added the "cursor" map. A sync that reads format 1 refuses it.
-FORMAT = 2
+# cursor-plugins/hawkscan, and added the "cursor" map. Format 3 adds the OpenCode packages,
+# opencode/<name>/, and the "opencode" map. A sync that reads only format 2 refuses it.
+FORMAT = 3
+OPENCODE_ROOT = "opencode"
+OPENCODE_GENERATOR = ["scripts/generate-opencode-plugins.py", "--dest", "{opencode}"]
 INSTALLER_DIR = "install"
 INSTALLER_FILES = ("install.sh", "install.ps1", "cursor-legacy-rules.txt")
 
@@ -110,16 +113,12 @@ CURSOR_MANIFEST = ".cursor-plugin/plugin.json"
 GENERATOR_STEPS = (
     ["bash", "scripts/generate-wingman-skills.sh"],
     [sys.executable, "scripts/generate-cursor-adapter.py"],
-    [sys.executable, "scripts/generate-opencode-plugins.py"],
 )
 
 # The release validate steps, run in the extracted commit after the stamp.
 STAMP_STEPS = (
     ["bash", "scripts/bump-version.sh", "{version}"],
     ["bash", "scripts/generate-wingman-skills.sh"],
-    # The OpenCode package.json files are stamped and their skill copies must follow, or
-    # check-version.sh fails on them.
-    [sys.executable, "scripts/generate-opencode-plugins.py"],
     ["bash", "scripts/check-version.sh", "{version}"],
     ["bash", "scripts/test-wingman-skills.sh"],
     [sys.executable, "scripts/generate-cursor-adapter.py", "--check"],
@@ -235,13 +234,18 @@ def preflight(tree):
     if changed:
         raise ExportError("the generated files of the commit differ from what its sources give: "
                           f"{', '.join(changed[:8])}{' ...' if len(changed) > 8 else ''}. Run "
-                          "'bash scripts/generate-wingman-skills.sh', "
-                          "'python3 scripts/generate-cursor-adapter.py' and "
-                          "'python3 scripts/generate-opencode-plugins.py', then commit the result")
+                          "'bash scripts/generate-wingman-skills.sh' and "
+                          "'python3 scripts/generate-cursor-adapter.py', then commit the result")
 
 
 def stamp(tree, version):
     run_steps(tree, STAMP_STEPS, version)
+
+
+def generate_opencode(tree, dest):
+    """Writes the OpenCode packages of the stamped tree into dest. Nothing of them is committed:
+    their version is the one of the skills the stamp just set."""
+    run_steps(tree, [[sys.executable, *(part.format(opencode=dest) for part in OPENCODE_GENERATOR)]])
 
 
 def read_json(tree, rel):
@@ -397,9 +401,10 @@ def published_cursor_folder(tree, name, claude_source, cursor_source):
     return {rel: v for rel, v in cursor.items() if rel != CURSOR_ONLY_README}
 
 
-def payload(tree):
+def payload(tree, opencode):
     """The Claude plugins, the Cursor sources of the umbrellas, and relative path -> (bytes,
-    executable) for every file of the payload but the manifest."""
+    executable) for every file of the payload but the manifest. opencode is the folder that
+    the OpenCode generator wrote, one package per catalog plugin."""
     plugins = claude_plugins(tree)
     catalog, cursor = cursor_sources(tree, plugins)
     files = {}
@@ -413,6 +418,8 @@ def payload(tree):
     for name in CURSOR_ONLY_PUBLISHED:
         for rel, value in published_cursor_folder(tree, name, plugins[name], cursor[name]).items():
             files[f"{CURSOR_ONLY_ROOT}/{name}/{rel}"] = value
+    for name in plugins:
+        add_folder(files, opencode, name, f"{OPENCODE_ROOT}/{name}")
     files[".cursor-plugin/marketplace.json"] = (cursor_catalog(catalog), False)
     for name in INSTALLER_FILES:
         add_file(files, tree, f"scripts/{name}", f"{INSTALLER_DIR}/{name}")
@@ -432,7 +439,8 @@ def manifest(files, commit, version, plugins, cursor):
     plugins/<name>), and bundles each umbrella to the same, as sources.json does in the
     marketplace. cursor maps each plugin to the folder of the export that the Cursor catalog
     installs it from: bundles/<name> for an umbrella, cursor-plugins/<name> for another
-    Cursor-only plugin, plugins/<name> for the rest."""
+    Cursor-only plugin, plugins/<name> for the rest. opencode maps each plugin to the folder
+    of its OpenCode package, opencode/<name>."""
     return dump_json({
         "format": FORMAT,
         "source": {"commit": commit},
@@ -440,6 +448,7 @@ def manifest(files, commit, version, plugins, cursor):
         "plugins": plugins,
         "bundles": {name: plugins[name] for name in BUNDLES},
         "cursor": cursor,
+        "opencode": {name: f"{OPENCODE_ROOT}/{name}" for name in plugins},
         "files": [
             {"path": rel, "mode": "100755" if executable else "100644",
              "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
@@ -484,7 +493,10 @@ def export(source_repo, ref, version, dest):
             extract(source_repo, commit, tree)
             preflight(tree)
             stamp(tree, version)
-            plugins, cursor, files = payload(tree)
+            with tempfile.TemporaryDirectory(prefix="agent-skills-opencode-") as scratch:
+                opencode = os.path.join(scratch, OPENCODE_ROOT)
+                generate_opencode(tree, opencode)
+                plugins, cursor, files = payload(tree, opencode)
         write({**files, MANIFEST_NAME: (manifest(files, commit, version, plugins, cursor), False)}, stage)
         errors = load_layout_check().check(stage, version=version, run_installers=True)
         if errors:
@@ -507,7 +519,8 @@ def layout_path(rel, plugins):
         return False
     if rel == ".cursor-plugin/marketplace.json" or rel in {f"{INSTALLER_DIR}/{n}" for n in INSTALLER_FILES}:
         return True
-    folders = {"plugins": plugins, "bundles": BUNDLES, CURSOR_ONLY_ROOT: CURSOR_ONLY_PUBLISHED}
+    folders = {"plugins": plugins, "bundles": BUNDLES, CURSOR_ONLY_ROOT: CURSOR_ONLY_PUBLISHED,
+               OPENCODE_ROOT: plugins}
     return parts[0] in folders and len(parts) > 2 and parts[1] in folders[parts[0]]
 
 

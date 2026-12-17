@@ -10,7 +10,7 @@ set -euo pipefail
 
 repo="${1:?usage: stage-marketplace-sync.sh <marketplace checkout>}"
 PUBLISHED=(
-  plugins bundles cursor-plugins skills install sources.json
+  plugins bundles cursor-plugins opencode skills install sources.json
   .claude-plugin/marketplace.json .github/plugin/marketplace.json
   .agents/plugins/marketplace.json .codex-plugin/marketplace.json
   .cursor-plugin/marketplace.json
@@ -18,7 +18,9 @@ PUBLISHED=(
 
 for path in "${PUBLISHED[@]}"; do
   if [ ! -e "${repo}/${path}" ]; then
-    echo "ERROR: the marketplace sync wrote no ${path}. Does the marketplace sync take --export?" >&2
+    hint=""
+    [ "$path" != opencode ] || hint=" The OpenCode packages are in export format 3: the sync must read it."
+    echo "ERROR: the marketplace sync wrote no ${path}. Does the marketplace sync take --export?${hint}" >&2
     exit 1
   fi
 done

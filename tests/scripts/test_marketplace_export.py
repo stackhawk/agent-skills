@@ -676,11 +676,11 @@ def test_export_refuses_an_unexpected_file_in_a_cursor_only_folder(source_repo, 
 
 
 def test_manifest_maps_each_plugin_to_its_cursor_folder(exported):
-    """Format 2: the Cursor parts of hawkscan left plugins/hawkscan. A sync that reads format 1
+    """Format 2 moved the Cursor parts of hawkscan out of plugins/hawkscan. A sync that reads format 1
     refuses the export rather than publish a hawkscan without them."""
     with open(exported / "export-manifest.json") as f:
         manifest = json.load(f)
-    assert manifest["format"] == 2
+    assert manifest["format"] == 3
     assert manifest["bundles"] == {"wingman": "plugins/wingman"}
     assert manifest["cursor"] == {
         "hawkscan": CURSOR_HAWKSCAN, "stackhawk-api": "plugins/stackhawk-api", "hawkscan-ci": "plugins/hawkscan-ci",
