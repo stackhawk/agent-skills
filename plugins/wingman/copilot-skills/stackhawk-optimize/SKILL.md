@@ -48,8 +48,21 @@ export _STACKHAWK_SKILL=optimize
 2. **App + env** — resolve the target app and env. If the app is not onboarded, defer to
    the hawkscan skill's onboarding, then return here.
 3. **Permissions / feature flag** — the org needs `ORG_POLICY_MANAGEMENT` + `WRITE_POLICY`
-   /`DELETE_POLICY`. If a `policy create` dry-run reports a permission/feature error,
-   degrade to **recommend-only**: print the proposed policy JSON + yml diff and stop.
+   /`DELETE_POLICY` (Owner and Admin; Team Admin lacks `DELETE_POLICY`; Member and View Only
+   have neither). `--dry-run` cannot detect this: it validates the name and JSON locally and
+   returns before any API call, so it passes even for a Member. No `hawk op` command reports
+   permissions yet, so the check is **reactive**: only the real `hawk op policy create` in
+   Setup step 3 is the probe. If it fails with `Access denied` or an unauthorized-feature
+   error (hawk may blame a feature flag or "elevated privileges"), treat it as **no
+   `WRITE_POLICY`**: do not retry, and do not improvise another route to a policy change.
+   Degrade to **recommend-only**: write the proposed policy JSON to a file, print it with the
+   yml diff and the admin hand-off (that file, `hawk op policy create --file <json> --name
+   <NAME>`, and the one-line `app.scanPolicy.name: <NAME>` change), and stop. A refused
+   `hawk op policy delete` (the stale-orphan cleanup before that create, or a later
+   Promote/Discard) means only **no `DELETE_POLICY`**, e.g. a Team Admin: do not degrade;
+   warn, continue, and tell the user that deleting the trial policy later needs an Owner or
+   Admin (see `references/trial-lifecycle.md`). A future `hawk op whoami` permission check
+   will replace this reactive probe once it ships.
 
 ## Workflow
 
@@ -107,9 +120,16 @@ scan and tunes from per-path metrics; it runs only via `/optimize` or when a sca
 ## Safety rules
 
 - Never mutate the app's own tech flags/plugins; all optimization lives in the trial policy.
-- Always `--dry-run` a `policy create`/`delete` first when validating preflight.
+- `--dry-run` on `policy create`/`delete` validates the name and JSON only; it makes no API
+  call, so it proves nothing about permissions (see Preflight step 3).
+- Without `WRITE_POLICY`, never route around the refusal: do not point `app.scanPolicy` at
+  another org policy, or add `excludePluginIds`, to make findings disappear. Excluding a
+  plugin is only for one that is slow or noisy and finds nothing, disclosed in the summary;
+  it never clears an open finding.
 - On ANY failure after trial-policy creation, delete the trial policy and restore the
-  `stackhawk.yml` backup before reporting the error.
+  `stackhawk.yml` backup before reporting the error. If that delete is refused, still
+  restore the backup, and hand the leftover policy to an Owner or Admin as
+  `references/trial-lifecycle.md` describes.
 - Trial-policy names are deterministic so a re-run can detect and clean up an orphan from a
   crashed previous run (delete a stale `OPTIMIZE_TRIAL_…` before creating a fresh one).
 - Refine edits (`concurrentRequests`, `excludePaths`) go to the trial `stackhawk.yml` only;

@@ -34,7 +34,7 @@ app:
 - Drop to `Medium` once the High-severity backlog is empty AND the team is committed to triaging Mediums within a sprint cadence.
 - `Low` and `All` are appropriate only for high-maturity teams with active triage processes; otherwise the noise drowns out real signal.
 
-The `hawkscan` skill owns `failureThreshold` writes — this skill does not change it. If the user asks to "make CI less noisy," route them to the `hawkscan` skill for the config edit (which also handles `excludePaths` and `excludePlugins`).
+The `hawkscan` skill owns `failureThreshold` writes — this skill does not change it. If the user asks to "make CI less noisy," route them to the `hawkscan` skill for the config edit (which also handles `excludePaths` and `app.scanPolicy.excludePluginIds`).
 
 ## Block-on-42 vs Warn-only
 
