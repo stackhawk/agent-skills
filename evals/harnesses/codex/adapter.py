@@ -194,9 +194,14 @@ class CodexAdapter:
             # Observe mode: append the per-skill walkthrough suffix. Full-auto /
             # extended runs against a real target use the bare prompt.
             cmd.append(prompt if full_auto else prompt + observe_suffix(skill))
+            env = dict(os.environ)
+            # The job can mint GitHub and Anthropic tokens for the rubric grader. The agent, which runs
+            # with its sandbox off, must not be able to.
+            for name in ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
+                env.pop(name, None)
             try:
                 proc = subprocess.run(cmd, capture_output=True, text=True,
-                                      timeout=300, cwd=tmpdir)
+                                      timeout=300, cwd=tmpdir, env=env)
             except subprocess.TimeoutExpired:
                 return ParsedRun(error="timeout")
             run = parse_stream(proc.stdout)

@@ -18,7 +18,7 @@ permissions:
 
 # ---------------------------------------------------------------------------
 # Required GitHub Actions secrets (same as skill-evals.yml):
-#   ANTHROPIC_API_KEY  — Claude Code evals
+#   (Anthropic needs no secret: see skill-evals.yml)
 #   OPENAI_API_KEY     — Codex evals
 #   AGY_API_KEY        — Antigravity (agy) evals
 #   CURSOR_API_KEY     — Cursor agent evals
@@ -54,6 +54,13 @@ jobs:
   capture-claude-code:
     name: baseline / claude-code / ${{ matrix.skill }} / ${{ matrix.model }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # exchanged for short-lived Anthropic tokens (.github/scripts/anthropic-wif)
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_WIF_EVALS_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_WIF_EVALS_SERVICE_ACCOUNT_ID }}
     strategy:
       fail-fast: false
       matrix:
@@ -63,12 +70,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag }}
+      # The tag being baselined may predate these scripts, so take them from this workflow's commit.
+      - uses: actions/checkout@v7
+        with:
+          path: .ci-wif
+          sparse-checkout: .github/scripts/anthropic-wif
       - uses: astral-sh/setup-uv@v5
 
       - name: Install Claude Code CLI (native)
         run: |
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # Later PATH entries win: this `claude` signs in, then runs the real one.
+          echo "$GITHUB_WORKSPACE/.ci-wif/.github/scripts/anthropic-wif" >> "$GITHUB_PATH"
       - name: Verify claude CLI
         run: claude --version
 
@@ -101,7 +115,6 @@ jobs:
       # comparable to live runs.
       - name: Run baseline eval (${{ matrix.model }})
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           HAWK_API_KEY: ${{ secrets.HAWK_API_KEY }}
           HAWK_FORMAT: json
         run: |

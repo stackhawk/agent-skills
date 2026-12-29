@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# `claude` for CI: signs in with workload identity, then runs the real CLI.
+#
+# Put this directory on PATH ahead of the real `claude`. The evals start many claude processes,
+# some at the same time, so each start gets a token of its own from mint-token.sh. The variables
+# that can mint more tokens are dropped before claude starts, so the agent never holds them.
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+real=""
+IFS=: read -ra dirs <<<"$PATH"
+for dir in "${dirs[@]}"; do
+  [[ -n "$dir" && ! "$dir" -ef "$here" && -x "$dir/claude" ]] || continue
+  real="$dir/claude"
+  break
+done
+[[ -n "$real" ]] || { echo "claude is not installed (looked on PATH past $here)" >&2; exit 127; }
+
+if [[ "${1:-}" != "--version" && -z "${ANTHROPIC_AUTH_TOKEN:-}" ]]; then
+  ANTHROPIC_AUTH_TOKEN=$("$here/mint-token.sh")
+  export ANTHROPIC_AUTH_TOKEN
+fi
+unset ANTHROPIC_API_KEY ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+  ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID
+exec "$real" "$@"

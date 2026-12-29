@@ -15,5 +15,3 @@ jobs:
     uses: ./.github/workflows/claude-pr-review-action.yml
     with:
       skills: 'bash,yaml,markdown,claude,skills,agent,plugins,marketplace'
-    secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

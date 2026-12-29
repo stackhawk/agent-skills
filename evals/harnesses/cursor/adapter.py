@@ -257,6 +257,10 @@ class CursorAdapter:
             # (a CLI arg leaks the secret into process listings and logs). The
             # agent CLI reads CURSOR_API_KEY from the environment directly.
             env = dict(os.environ)
+            # The job can mint GitHub and Anthropic tokens for the rubric grader. The agent, which runs
+            # with its sandbox off, must not be able to.
+            for name in ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
+                env.pop(name, None)
             try:
                 proc = subprocess.run(
                     cmd,

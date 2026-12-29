@@ -19,7 +19,7 @@ on:
         type: choice
         options: [all, claude-code, codex, cursor]  # agy disabled (OAuth-only, can't auth in CI)
       rubric:
-        description: "Also run the qualitative rubric grader (extra ANTHROPIC_API_KEY cost)"
+        description: "Also run the qualitative rubric grader (extra Anthropic API cost)"
         required: false
         default: true
         type: boolean
@@ -40,7 +40,8 @@ permissions:
 
 # ---------------------------------------------------------------------------
 # Required GitHub Actions secrets:
-#   ANTHROPIC_API_KEY  — Anthropic API key for Claude Code evals
+#   (Anthropic needs no secret: the eval jobs sign in with workload identity, from the variables
+#   ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_WIF_EVALS_RULE_ID, ANTHROPIC_WIF_EVALS_SERVICE_ACCOUNT_ID)
 #   OPENAI_API_KEY     — OpenAI API key for Codex evals
 #   AGY_API_KEY        — Antigravity API key for agy evals (replaces Gemini)
 #   CURSOR_API_KEY     — Cursor API key for Cursor agent evals (Cursor Pro required)
@@ -72,6 +73,13 @@ jobs:
   eval-claude-code:
     name: claude-code / ${{ matrix.skill }} / ${{ matrix.model }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # exchanged for short-lived Anthropic tokens (.github/scripts/anthropic-wif)
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_WIF_EVALS_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_WIF_EVALS_SERVICE_ACCOUNT_ID }}
     needs: validate-config
     if: |
       inputs.platform == 'all' ||
@@ -90,6 +98,8 @@ jobs:
         run: |
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # Later PATH entries win: this `claude` signs in, then runs the real one.
+          echo "$GITHUB_WORKSPACE/.github/scripts/anthropic-wif" >> "$GITHUB_PATH"
 
       - name: Verify claude CLI
         run: claude --version
@@ -141,7 +151,6 @@ jobs:
       # Full plugin mode is also the realistic user experience (hooks + skill).
       - name: Run ${{ matrix.skill }} evals (${{ matrix.model }})
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           HAWK_API_KEY: ${{ secrets.HAWK_API_KEY }}
           HAWK_FORMAT: json
           RESEARCH_REPO_TOKEN: ${{ steps.research-token.outputs.token }}
@@ -151,8 +160,6 @@ jobs:
 
       - name: Skill lift (compare with/without)
         if: inputs.compare
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           uv run compare --harness claude-code --skill ${{ matrix.skill }} \
             --model ${{ matrix.model }} --max-budget 0.15 || true
@@ -169,6 +176,13 @@ jobs:
   eval-codex:
     name: codex / ${{ matrix.skill }} / ${{ matrix.model }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # exchanged for short-lived Anthropic tokens (.github/scripts/anthropic-wif)
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_WIF_EVALS_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_WIF_EVALS_SERVICE_ACCOUNT_ID }}
     needs: validate-config
     if: |
       inputs.platform == 'all' ||
@@ -196,6 +210,8 @@ jobs:
         run: |
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # Later PATH entries win: this `claude` signs in, then runs the real one.
+          echo "$GITHUB_WORKSPACE/.github/scripts/anthropic-wif" >> "$GITHUB_PATH"
 
       # codex exec reads stored credentials, not OPENAI_API_KEY directly — without
       # this it 401s ("Missing bearer"). Pipe the key via stdin (never as an arg).
@@ -241,7 +257,6 @@ jobs:
       - name: Run ${{ matrix.skill }} evals (${{ matrix.model }})
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # rubric grader (claude)
           HAWK_API_KEY: ${{ secrets.HAWK_API_KEY }}
           HAWK_FORMAT: json
         run: |
@@ -362,6 +377,13 @@ jobs:
   eval-cursor:
     name: cursor / ${{ matrix.skill }} / ${{ matrix.model }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # exchanged for short-lived Anthropic tokens (.github/scripts/anthropic-wif)
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_WIF_EVALS_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_WIF_EVALS_SERVICE_ACCOUNT_ID }}
     needs: validate-config
     if: |
       inputs.platform == 'all' ||
@@ -392,6 +414,8 @@ jobs:
         run: |
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # Later PATH entries win: this `claude` signs in, then runs the real one.
+          echo "$GITHUB_WORKSPACE/.github/scripts/anthropic-wif" >> "$GITHUB_PATH"
 
       # HawkScan 6 ships as a single self-contained native binary (no JDK) that
       # provides BOTH scanning (`hawk`) and the platform/API CLI (`hawk op …`).
@@ -419,7 +443,6 @@ jobs:
       - name: Run ${{ matrix.skill }} evals
         env:
           CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # rubric grader (claude)
           HAWK_API_KEY: ${{ secrets.HAWK_API_KEY }}
           HAWK_FORMAT: json
         run: |
