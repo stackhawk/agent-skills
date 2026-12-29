@@ -5,14 +5,15 @@
 # fresh GitHub token, because Anthropic accepts each one only once. The access token lasts about
 # ten minutes: at most twice what is left of GitHub's five-minute token.
 #
-# Needs `id-token: write` on the job, plus ANTHROPIC_FEDERATION_RULE_ID,
-# ANTHROPIC_ORGANIZATION_ID and ANTHROPIC_SERVICE_ACCOUNT_ID. ANTHROPIC_WORKSPACE_ID is optional.
+# Needs `id-token: write` on the job, plus ANTHROPIC_FEDERATION_RULE_ID and
+# ANTHROPIC_ORGANIZATION_ID. ANTHROPIC_WORKSPACE_ID is optional. The rule decides which service
+# account the token acts as.
 # Never write the token to a log or an artifact.
 set -euo pipefail
 
 : "${ACTIONS_ID_TOKEN_REQUEST_URL:?the job needs id-token: write}"
 : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?the job needs id-token: write}"
-: "${ANTHROPIC_FEDERATION_RULE_ID:?}" "${ANTHROPIC_ORGANIZATION_ID:?}" "${ANTHROPIC_SERVICE_ACCOUNT_ID:?}"
+: "${ANTHROPIC_FEDERATION_RULE_ID:?}" "${ANTHROPIC_ORGANIZATION_ID:?}"
 
 jwt=$(curl -sSf --retry 3 --max-time 20 \
   -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -23,8 +24,7 @@ response=$(JWT="$jwt" jq -n '{
     grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
     assertion: env.JWT,
     federation_rule_id: env.ANTHROPIC_FEDERATION_RULE_ID,
-    organization_id: env.ANTHROPIC_ORGANIZATION_ID,
-    service_account_id: env.ANTHROPIC_SERVICE_ACCOUNT_ID
+    organization_id: env.ANTHROPIC_ORGANIZATION_ID
   } + (if (env.ANTHROPIC_WORKSPACE_ID // "") != "" then {workspace_id: env.ANTHROPIC_WORKSPACE_ID} else {} end)' |
   curl -sS --max-time 30 -H 'content-type: application/json' -d @- https://api.anthropic.com/v1/oauth/token)
 

@@ -60,7 +60,6 @@ jobs:
     env:
       ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_WIF_EVALS_RULE_ID }}
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_WIF_EVALS_SERVICE_ACCOUNT_ID }}
     strategy:
       fail-fast: false
       matrix:

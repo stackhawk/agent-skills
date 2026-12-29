@@ -119,7 +119,6 @@ jobs:
           # Workload identity. Identifiers, not secrets; kept in repository variables.
           anthropic_federation_rule_id: ${{ vars.ANTHROPIC_WIF_REVIEW_RULE_ID }}
           anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ vars.ANTHROPIC_WIF_SERVICE_ACCOUNT_ID }}
           use_sticky_comment: true
           track_progress: true
           claude_args: '--model ${{ inputs.model }} --max-turns ${{ inputs.max_turns }} --disallowedTools "Edit,Write,NotebookEdit" --allowedTools "Bash(gh:*)"'
