@@ -7,8 +7,6 @@
 #       uses: stackhawk/.github-private/.github/workflows/claude-pr-review.yml@main
 #       with:
 #         skills: 'kotlin,gradle'
-#       secrets:
-#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 #
 name: Claude PR Review
 on:
@@ -34,9 +32,6 @@ on:
         required: false
         type: string
         default: 'ubuntu-latest'
-    secrets:
-      ANTHROPIC_API_KEY:
-        required: true
 
 concurrency:
   group: claude-pr-review-${{ github.event.pull_request.number }}
@@ -121,7 +116,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_REPO: ${{ github.repository }}
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Workload identity. Identifiers, not secrets; kept in repository variables.
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_WIF_REVIEW_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
           use_sticky_comment: true
           track_progress: true
           claude_args: '--model ${{ inputs.model }} --max-turns ${{ inputs.max_turns }} --disallowedTools "Edit,Write,NotebookEdit" --allowedTools "Bash(gh:*)"'
